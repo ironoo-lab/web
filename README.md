@@ -19,3 +19,23 @@ python -m http.server 8765 --directory Website
 
 Der Editor verwendet eine 64×64-Matrix. PXF2 hat 12.288 RGB-Bytes pro Frame
 plus den 8-Byte-Header. Der Editor begrenzt Animationen auf 120 Frames.
+
+## App und lokale Simulation
+
+Die Oberfläche kann als PWA installiert werden. Für den Service Worker ist
+HTTPS erforderlich; `localhost` funktioniert für die lokale Entwicklung.
+Galerie und Motive bleiben lokal im Browser. Zum Testen ohne Hardware die
+Website und den Simulator in getrennten Terminals starten:
+
+```powershell
+python -m http.server 8765 --directory Website
+node Firmware/esp32-sim/esp32-simulator.js
+node --test Firmware/esp32-sim/esp32-simulator.test.js
+```
+
+In der App unter **System → Geräteadresse** `http://127.0.0.1:3000`
+eintragen, dann **Gerät suchen** wählen. Das verbindet die Oberfläche mit dem
+lokalen Simulator; ein echter Frame oder Funkhardware ist dafür nicht nötig.
+Ist Port 3000 bereits belegt, den Simulator mit
+`$env:PIXEL_FRAME_SIM_PORT=3001` starten und in der App
+`http://127.0.0.1:3001` eintragen.

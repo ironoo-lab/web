@@ -19,11 +19,18 @@
     status: "8d6f0004-4b6a-4f4e-9e2d-1a9f6b000001",
   };
   const BASE_CURRENT_MA = 180;
+  const THEME_KEY = "ironoo-theme";
   const PIXEL_COUNT = CONFIG.width * CONFIG.height;
   const canvas = document.getElementById("pixelCanvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
+  const deviceCanvas = document.getElementById("devicePreviewCanvas");
+  const deviceContext = deviceCanvas.getContext("2d");
+  const canvasViewport = document.getElementById("canvasViewport");
+  const canvasContent = document.getElementById("canvasContent");
   const gridCanvas = document.getElementById("gridCanvas");
   const gridContext = gridCanvas.getContext("2d");
+  const onionCanvas = document.getElementById("onionCanvas");
+  const onionContext = onionCanvas.getContext("2d");
   const glowCanvas = document.getElementById("glowCanvas");
   const glowContext = glowCanvas.getContext("2d");
   const $ = (id) => document.getElementById(id);
@@ -37,6 +44,7 @@
     filter: "orig",
     tool: "draw",
     symmetry: false,
+    onionSkin: false,
     glowIntensity: 82,
     grid: false,
     drawing: false,
@@ -51,11 +59,25 @@
     lastFrameTime: 0,
     sourceImage: null,
     sourceImageBackground: "#ffffff",
+    sourceEnhancement: { contrast: 100, sharpness: 0, mode: "pixel" },
+    pendingImage: null,
+    uploadMode: "pixel",
+    touchPointers: new Map(),
+    touchGesture: null,
+    strokeSnapshot: null,
+    canvasZoom: 1,
+    canvasPanX: 0,
+    canvasPanY: 0,
+    powerOn: true,
+    deviceErrorCode: "",
     gallery: [],
     toastTimer: 0,
     imageUpdateFrame: 0,
     settingsTimer: 0,
     glowUpdateFrame: 0,
+    hubBrightnessTimer: 0,
+    transferBusy: false,
+    revision: 0,
     bootAnimationFrame: 0,
     bootTimer: 0,
     bootToken: 0,
@@ -70,6 +92,18 @@
     window.clearTimeout(STATE.toastTimer);
     STATE.toastTimer = window.setTimeout(() => toast.classList.remove("visible"), 2800);
     if (vibrate && navigator.vibrate) navigator.vibrate(18);
+  }
+
+  function markLocalChanges() {
+    STATE.revision += 1;
+    const status = $("transferStatus");
+    if (status.dataset.state !== "success" && status.dataset.state !== "error") return;
+    status.textContent = "Änderungen sind nur lokal – sende erneut, um den Rahmen zu aktualisieren.";
+    status.dataset.state = "";
+    const button = $("btnUploadFrame");
+    button.classList.remove("is-success");
+    button.querySelector(".icon").innerHTML = '<path d="M7 17 17 7M7 7h10v10"/>';
+    button.querySelector("span").textContent = "Auf Bilderrahmen senden";
   }
 
   // Zeichnet nur die betroffenen Pixel; Vollbild-Rendering bleibt Bulk-Änderungen vorbehalten.
@@ -87,6 +121,8 @@
       const image = context.createImageData(1, 1);
       image.data.set([red, green, blue, 255]);
       context.putImageData(image, index % CONFIG.width, Math.floor(index / CONFIG.width));
+      deviceContext.putImageData(image, index % CONFIG.width, Math.floor(index / CONFIG.width));
+      UI_RENDER.onionPixel(index);
       this.scheduleGlow();
     },
     renderFrame(colors = STATE.frames[STATE.frameIndex]) {
@@ -100,6 +136,8 @@
         image.data[offset + 3] = 255;
       });
       context.putImageData(image, 0, 0);
+      deviceContext.putImageData(image, 0, 0);
+      UI_RENDER.onion();
       this.renderGlow(colors);
       POWER_CALC.update();
     },
@@ -141,33 +179,47 @@
         this.process();
       });
     },
-    process() {
-      const image = STATE.sourceImage;
-      if (!image) return;
-      const zoom = Number($("zoomSlider").value) / 100;
+    readImage(image, background, zoom = Number($("zoomSlider").value) / 100, cropX = Number($("cropX").value), cropY = Number($("cropY").value)) {
       const cropSize = Math.min(image.naturalWidth, image.naturalHeight) / zoom;
       const sourceWidth = cropSize;
       const sourceHeight = cropSize;
       const maxX = image.naturalWidth - sourceWidth;
       const maxY = image.naturalHeight - sourceHeight;
-      const sourceX = maxX / 2 + (Number($("cropX").value) / 100) * maxX / 2;
-      const sourceY = maxY / 2 + (Number($("cropY").value) / 100) * maxY / 2;
+      const sourceX = maxX / 2 + (cropX / 100) * maxX / 2;
+      const sourceY = maxY / 2 + (cropY / 100) * maxY / 2;
       const tiny = document.createElement("canvas");
       tiny.width = CONFIG.width;
       tiny.height = CONFIG.height;
       const tinyContext = tiny.getContext("2d", { willReadFrequently: true });
       tinyContext.imageSmoothingEnabled = true;
       tinyContext.imageSmoothingQuality = "high";
-      tinyContext.fillStyle = STATE.sourceImageBackground;
+      tinyContext.fillStyle = background;
       tinyContext.fillRect(0, 0, CONFIG.width, CONFIG.height);
       tinyContext.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, CONFIG.width, CONFIG.height);
-
-      const data = tinyContext.getImageData(0, 0, CONFIG.width, CONFIG.height).data;
+      return tinyContext.getImageData(0, 0, CONFIG.width, CONFIG.height).data;
+    },
+    adjustPixels(data, enhancements = STATE.sourceEnhancement) {
       const brightness = Number($("brightnessSlider").value) / 140;
-      const contrast = Number($("contrastSlider").value) / 100;
+      const contrast = (Number($("contrastSlider").value) / 100) * (enhancements.contrast / 100);
+      const sharpness = enhancements.sharpness / 100;
       const colors = [];
+
       for (let index = 0; index < data.length; index += 4) {
-        let [red, green, blue] = [data[index], data[index + 1], data[index + 2]];
+        const pixel = index / 4;
+        const x = pixel % CONFIG.width;
+        const y = Math.floor(pixel / CONFIG.width);
+        const neighbors = [];
+        if (x > 0) neighbors.push(pixel - 1);
+        if (x < CONFIG.width - 1) neighbors.push(pixel + 1);
+        if (y > 0) neighbors.push(pixel - CONFIG.width);
+        if (y < CONFIG.height - 1) neighbors.push(pixel + CONFIG.width);
+        let [red, green, blue] = [0, 1, 2].map((channel) => {
+          const center = data[index + channel];
+          const average = neighbors.reduce((sum, neighbor) => sum + data[neighbor * 4 + channel], 0) / neighbors.length;
+          let adjusted = center + (center - average) * sharpness * 1.2;
+          if (enhancements.mode === "soft") adjusted = adjusted * 0.84 + average * 0.16;
+          return adjusted;
+        });
         if (STATE.filter === "bw") {
           const gray = red * 0.299 + green * 0.587 + blue * 0.114;
           red = gray; green = gray; blue = gray;
@@ -182,6 +234,14 @@
           return 255 * Math.pow(Math.max(0, Math.min(255, adjusted)) / 255, 1 / 2.2);
         })));
       }
+      return colors;
+    },
+    process() {
+      const image = STATE.sourceImage;
+      if (!image) return;
+      const data = this.readImage(image, STATE.sourceImageBackground);
+      const colors = this.adjustPixels(data);
+      markLocalChanges();
       STATE.frames[STATE.frameIndex] = colors;
       COLOR_ENGINE.renderFrame(colors);
       renderFrameStrip();
@@ -201,6 +261,7 @@
       this.syncHistory();
     },
     remember() {
+      markLocalChanges();
       STATE.undo.push(STATE.frames[STATE.frameIndex].slice());
       if (STATE.undo.length > 15) STATE.undo.shift();
       STATE.redo = [];
@@ -209,6 +270,7 @@
     undo() {
       const previous = STATE.undo.pop();
       if (!previous) return;
+      markLocalChanges();
       STATE.redo.push(STATE.frames[STATE.frameIndex].slice());
       if (STATE.redo.length > 15) STATE.redo.shift();
       STATE.frames[STATE.frameIndex] = previous;
@@ -220,6 +282,7 @@
     redo() {
       const next = STATE.redo.pop();
       if (!next) return;
+      markLocalChanges();
       STATE.undo.push(STATE.frames[STATE.frameIndex].slice());
       if (STATE.undo.length > 15) STATE.undo.shift();
       STATE.frames[STATE.frameIndex] = next;
@@ -319,8 +382,8 @@
 
   // PXF2: 4 Byte Magic, uint16 Framezahl, uint16 Delay und 12288 RGB-Bytes je Frame.
   const PXF_PROTOCOL = {
-    encode() {
-      const frameCount = Math.min(STATE.frames.length, CONFIG.frameLimit);
+    encode(frames = STATE.frames) {
+      const frameCount = Math.min(frames.length, CONFIG.frameLimit);
       const delay = Math.max(1, Math.min(65535, Number($("speedSlider").value)));
       const buffer = new ArrayBuffer(8 + frameCount * PIXEL_COUNT * 3);
       const bytes = new Uint8Array(buffer);
@@ -329,7 +392,7 @@
       view.setUint16(4, frameCount, true);
       view.setUint16(6, delay, true);
       let offset = 8;
-      for (const frame of STATE.frames.slice(0, frameCount)) {
+      for (const frame of frames.slice(0, frameCount)) {
         for (const hex of frame) {
           const [red, green, blue] = COLOR_ENGINE.rgb(hex);
           bytes[offset++] = red; bytes[offset++] = green; bytes[offset++] = blue;
@@ -340,6 +403,21 @@
   };
 
   // Galerie bleibt lokal nutzbar und akzeptiert zusätzlich gespeicherte Animationen.
+  function loadGalleryItem(item) {
+    markLocalChanges();
+    stopAnimation();
+    STATE.sourceImage = null;
+    $("cropControl").classList.add("hidden");
+    STATE.frames = (item.frames || [item.pixels]).map((frame) => frame.slice());
+    STATE.frameIndex = 0;
+    EDITOR_TOOLS.clearHistory();
+    renderFrameStrip();
+    COLOR_ENGINE.renderFrame();
+    updateMetaInfo();
+    navigateTo("studio");
+    showMessage(`„${item.name}“ geöffnet.`);
+  }
+
   const GALLERY_MGR = {
     isFrame(pixels) {
       return Array.isArray(pixels) && [PIXEL_COUNT, 1024, 256].includes(pixels.length) &&
@@ -418,26 +496,37 @@
           image.data.set([red, green, blue, 255], pixelIndex * 4);
         });
         thumbContext.putImageData(image, 0, 0);
-        thumb.addEventListener("click", () => {
-          STATE.sourceImage = null;
-          $("cropControl").classList.add("hidden");
-          STATE.frames = (item.frames || [item.pixels]).map((frame) => frame.slice());
-          STATE.frameIndex = 0; EDITOR_TOOLS.clearHistory();
-          renderFrameStrip(); COLOR_ENGINE.renderFrame(); updateMetaInfo();
-          showMessage(`„${item.name}“ geöffnet.`);
-        });
+        thumb.addEventListener("click", () => loadGalleryItem(item));
         const name = document.createElement("span");
         name.textContent = item.name;
+        const actions = document.createElement("div");
+        actions.className = "gallery-item-actions";
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "gallery-edit";
+        edit.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/></svg>Bearbeiten';
+        edit.addEventListener("click", () => loadGalleryItem(item));
+        const send = document.createElement("button");
+        send.type = "button";
+        send.className = "gallery-send";
+        send.setAttribute("aria-label", `${item.name} an den Rahmen senden`);
+        send.title = "Auf Rahmen senden";
+        send.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>';
+        send.addEventListener("click", (event) => {
+          event.stopPropagation();
+          sendFrames(item.frames || [item.pixels], send);
+        });
         const remove = document.createElement("button");
         remove.className = "gallery-delete"; remove.type = "button";
         remove.setAttribute("aria-label", `${item.name} aus der Galerie löschen`);
-        remove.textContent = "×";
+        remove.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>';
         remove.addEventListener("click", (event) => {
           event.stopPropagation();
           STATE.gallery.splice(index, 1);
           if (this.save()) showMessage("Motiv aus der Galerie entfernt.", true);
         });
-        slot.append(thumb, name, remove);
+        actions.append(edit, send);
+        slot.append(thumb, name, actions, remove);
         grid.appendChild(slot);
       });
     },
@@ -446,10 +535,14 @@
   // Kommuniziert über lokales WLAN oder Web Bluetooth mit dem Bilderrahmen.
   const FRAME_API = {
     base: "",
+    discoveryId: 0,
     bleDevice: null,
     bleUpload: null,
     bleControl: null,
     bleStatus: null,
+    cancelDiscovery() {
+      this.discoveryId += 1;
+    },
     normalizeAddress(address) {
       const input = address.trim();
       const url = new URL(/^https?:\/\//i.test(input) ? input : `http://${input}`);
@@ -471,7 +564,7 @@
         window.clearTimeout(timer);
       }
     },
-    async connect(base = $("deviceAddress").value) {
+    async connect(base = $("deviceAddress").value, discoveryId = null) {
       const normalized = this.normalizeAddress(base);
       const response = await this.probe(`${normalized}/api/settings`, { cache: "no-store" });
       if (!response.ok) throw new Error(`Gerät antwortet mit HTTP ${response.status}.`);
@@ -479,9 +572,20 @@
         throw new Error("Unter dieser Adresse wurde kein Ironoo-Frame gefunden.");
       }
       const status = await response.json();
+      if (discoveryId !== null && discoveryId !== this.discoveryId) return status;
       this.base = normalized;
       localStorage.setItem(CONFIG.deviceKey, normalized);
       $("deviceAddress").value = normalized;
+      STATE.deviceErrorCode = status.errorCode || "";
+      if (Number.isFinite(Number(status.brightness))) {
+        $("hubBrightness").value = String(status.brightness);
+        updateHubBrightnessLabel();
+      }
+      if (typeof status.displayOn === "boolean") {
+        STATE.powerOn = status.displayOn;
+      } else if (status.hardware && typeof status.hardware.sleepMode === "string") {
+        STATE.powerOn = status.hardware.sleepMode === "NONE";
+      }
       $("deviceState").textContent = status.errorCode
         ? `${status.errorCode} · ${status.errorCode === "E01" ? "WLAN einrichten" : status.errorCode === "E02" ? "Noch kein Bild gespeichert" : "Übertragung prüfen"}`
         : "WLAN verbunden";
@@ -493,8 +597,31 @@
       badge.textContent = online ? "Verbunden" : "Nicht verbunden";
       badge.classList.toggle("online", online);
       badge.classList.toggle("offline", !online);
+      $("hubStatus").classList.toggle("online", online);
+      $("hubStatus").classList.toggle("offline", !online);
+      $("hubStatus").classList.remove("searching");
+      $("hubStatus").classList.toggle("error", Boolean(online && STATE.deviceErrorCode));
+      $("hubStatus").querySelector("span").textContent = online
+        ? (STATE.deviceErrorCode ? `${STATE.deviceErrorCode} · Hilfe` : "Online")
+        : "Offline";
+      $("hubDeviceLed").classList.toggle("online", online && !STATE.deviceErrorCode);
+      $("hubDeviceLed").classList.toggle("error", Boolean(online && STATE.deviceErrorCode));
+      $("hubDeviceLed").classList.toggle("offline", !online);
+      $("hubDeviceLed").classList.remove("searching");
+      $("hubDeviceState").textContent = online
+        ? $("deviceState").textContent
+        : "Verbinde dich mit deinem Rahmen, um ihn hier zu steuern.";
+      const powerButton = $("btnHubPower");
+      powerButton.disabled = !online || !this.base;
+      $("hubBrightness").disabled = !online || !this.base;
+      powerButton.setAttribute("aria-pressed", String(STATE.powerOn));
+      powerButton.querySelector("span").textContent = STATE.powerOn ? "Ausschalten" : "Einschalten";
     },
     async checkConnection() {
+      const discoveryId = ++this.discoveryId;
+      $("hubStatus").classList.add("searching");
+      $("hubStatus").querySelector("span").textContent = "Suche …";
+      $("hubDeviceLed").classList.add("searching");
       const saved = localStorage.getItem(CONFIG.deviceKey);
       const candidates = [...new Set([
         $("deviceAddress").value.trim(),
@@ -503,18 +630,23 @@
         "http://192.168.4.1",
       ].filter(Boolean))];
       for (const candidate of candidates) {
+        if (discoveryId !== this.discoveryId) return false;
         try {
-          await this.connect(candidate);
+          await this.connect(candidate, discoveryId);
+          if (discoveryId !== this.discoveryId) return false;
           $("deviceState").textContent = candidate.includes("192.168.4.1")
             ? "Setup-Hotspot erreichbar"
             : "WLAN verbunden";
           return true;
         } catch {
+          if (discoveryId !== this.discoveryId) return false;
           // A failed candidate is expected while looking for an offline device.
         }
       }
+      if (discoveryId !== this.discoveryId) return false;
       this.setConnectionState(false);
       $("deviceState").textContent = "Nicht gefunden · WLAN oder Bluetooth verbinden";
+      $("hubDeviceLed").classList.remove("searching");
       return false;
     },
     async post(path, body, contentType) {
@@ -540,9 +672,26 @@
       }
       return response;
     },
-    async upload() {
+    async setPower(enabled) {
+      if (!this.base) throw new Error("Verbinde den Bilderrahmen zuerst über WLAN, um ihn zu schalten.");
+      const response = await this.probe(`${this.base}/api/display?on=${enabled ? "1" : "0"}`, { cache: "no-store" });
+      if (!response.ok) throw new Error(`Ein/Aus-Befehl fehlgeschlagen (HTTP ${response.status}).`);
+      const result = await response.json();
+      STATE.powerOn = result.displayOn === true;
+      this.setConnectionState(true);
+      showMessage(enabled ? "Bilderrahmen eingeschaltet." : "Bilderrahmen in den Ruhemodus versetzt.", true);
+    },
+    async setBrightness(value) {
+      if (!this.base) throw new Error("Verbinde den Bilderrahmen zuerst über WLAN.");
+      const response = await this.probe(`${this.base}/api/settings?b=${encodeURIComponent(value)}`, { cache: "no-store" });
+      if (!response.ok) throw new Error(`Helligkeit konnte nicht gesetzt werden (HTTP ${response.status}).`);
+      await response.json();
+    },
+    async upload(frames = STATE.frames) {
+      $("transferStatus").textContent = "PXF2 wird für die Übertragung vorbereitet …";
+      $("transferStatus").dataset.state = "sending";
       if (this.bleUpload && this.bleControl) {
-        const bytes = new Uint8Array(await PXF_PROTOCOL.encode().arrayBuffer());
+        const bytes = new Uint8Array(await PXF_PROTOCOL.encode(frames).arrayBuffer());
         const sendChunks = async (chunkSize) => {
           for (let offset = 0; offset < bytes.length; offset += chunkSize) {
             await this.bleUpload.writeValue(bytes.slice(offset, offset + chunkSize));
@@ -561,18 +710,25 @@
         await this.bleControl.writeValue(new TextEncoder().encode("COMMIT"));
         const status = new TextDecoder().decode(await this.bleStatus.readValue());
         if (status !== "SAVED") throw new Error(`Bluetooth-Übertragung fehlgeschlagen (${status || "keine Bestätigung"}).`);
+        STATE.deviceErrorCode = "";
+        $("transferStatus").textContent = "Aktiv · Motiv wurde per Bluetooth gespeichert.";
+        $("transferStatus").dataset.state = "success";
+        this.setConnectionState(true);
         showMessage("Motiv per Bluetooth an den Bilderrahmen gesendet.", true);
         return;
       }
       const settings = {
-        brightness: Number($("brightnessSlider").value),
+        brightness: Number($("hubBrightness").value),
         delay: Number($("speedSlider").value),
-        frameCount: STATE.frames.length,
+        frameCount: frames.length,
       };
       await this.post(CONFIG.api.settings, JSON.stringify(settings), "application/json");
+      STATE.deviceErrorCode = "";
       this.setConnectionState(true);
-      await this.post(CONFIG.api.upload, PXF_PROTOCOL.encode(), "application/octet-stream");
+      await this.post(CONFIG.api.upload, PXF_PROTOCOL.encode(frames), "application/octet-stream");
       this.setConnectionState(true);
+      $("transferStatus").textContent = "Aktiv · Motiv wurde auf dem Bilderrahmen gespeichert.";
+      $("transferStatus").dataset.state = "success";
       showMessage("Auf Bilderrahmen gespeichert!", true);
     },
     async test() {
@@ -629,6 +785,7 @@
         this.setConnectionState(false);
       }, { once: true });
       $("deviceState").textContent = `Bluetooth verbunden${device.name ? ` · ${device.name}` : ""}`;
+      STATE.deviceErrorCode = "";
       this.setConnectionState(true);
     },
   };
@@ -659,6 +816,7 @@
         number.textContent = String(index + 1);
         button.append(thumb, number);
         button.addEventListener("click", () => {
+          markLocalChanges();
           STATE.frameIndex = index; EDITOR_TOOLS.clearHistory();
           COLOR_ENGINE.renderFrame(); this.strip();
           this.meta();
@@ -678,12 +836,49 @@
       }
       gridContext.stroke();
     },
+    onion() {
+      const image = onionContext.createImageData(CONFIG.width, CONFIG.height);
+      if (STATE.onionSkin && !STATE.playing && STATE.frameIndex > 0) {
+        const current = STATE.frames[STATE.frameIndex];
+        const previous = STATE.frames[STATE.frameIndex - 1];
+        previous.forEach((color, index) => {
+          if (current[index] === CONFIG.defaultColor && color !== CONFIG.defaultColor) {
+            const [red, green, blue] = COLOR_ENGINE.rgb(color);
+            image.data.set([red, green, blue, 58], index * 4);
+          }
+        });
+      }
+      onionContext.putImageData(image, 0, 0);
+    },
+    onionPixel(index) {
+      const image = onionContext.createImageData(1, 1);
+      if (STATE.onionSkin && !STATE.playing && STATE.frameIndex > 0) {
+        const current = STATE.frames[STATE.frameIndex][index];
+        const previous = STATE.frames[STATE.frameIndex - 1][index];
+        if (current === CONFIG.defaultColor && previous !== CONFIG.defaultColor) {
+          const [red, green, blue] = COLOR_ENGINE.rgb(previous);
+          image.data.set([red, green, blue, 58]);
+        }
+      }
+      onionContext.putImageData(image, index % CONFIG.width, Math.floor(index / CONFIG.width));
+    },
+    presets() {
+      document.querySelectorAll("[data-template]").forEach((button) => {
+        const thumb = button.querySelector("canvas");
+        const image = thumb.getContext("2d").createImageData(CONFIG.width, CONFIG.height);
+        makeTemplate(button.dataset.template).forEach((hex, index) => {
+          const [red, green, blue] = COLOR_ENGINE.rgb(hex);
+          image.data.set([red, green, blue, 255], index * 4);
+        });
+        thumb.getContext("2d").putImageData(image, 0, 0);
+      });
+    },
   };
 
   function updateMetaInfo() { UI_RENDER.meta(); }
   function renderFrameStrip() { UI_RENDER.strip(); }
 
-  // Fünf eingebaute Pixel-Art-Vorlagen mit vollflächigen, animierten Motiven.
+  // Eingebaute 64x64 Pixel-Art-Motive werden aus einem 32x32-Pixelraster aufgebaut.
   function makeTemplate(name, phase = 0) {
     const frame = Array(PIXEL_COUNT).fill("#080b12");
     const put = (x, y, color) => {
@@ -767,23 +962,55 @@
             (depth < 0.52 ? "#ffbf3f" : "#ff5b32"));
         }
       }
+    } else if (name === "lightning") {
+      const rows = [
+        [5, 18, 22], [6, 16, 22], [7, 14, 21], [8, 12, 21],
+        [9, 10, 20], [10, 8, 20], [11, 6, 19], [12, 4, 19],
+        [13, 3, 18], [14, 2, 17], [15, 1, 16], [16, 0, 15],
+        [17, 8, 15], [18, 8, 15], [19, 8, 14], [20, 7, 14],
+        [21, 7, 13], [22, 7, 12], [23, 6, 12], [24, 6, 11],
+        [25, 6, 10], [26, 5, 9],
+      ];
+      rows.forEach(([y, left, right]) => {
+        for (let x = left; x <= right; x += 1) put(x, y, phase === 2 ? "#fff08a" : "#ffcf45");
+      });
+      put(18 + (phase % 2), 8, "#fff08a");
+    } else if (name === "controller") {
+      rect(5, 10, 22, 13, "#8deaff");
+      rect(7, 9, 18, 15, "#1c2a3c");
+      rect(11, 13, 2, 7, "#e6f4ff"); rect(8, 16, 8, 2, "#e6f4ff");
+      put(21, 14, "#ff5473"); put(24, 17, "#ffbf3f");
+      put(20, 19, "#32d6a0"); put(24, 12, "#b58aff");
+      put(5, 12, "#8deaff"); put(26, 12, "#8deaff");
+    } else if (name === "star") {
+      const points = [[16, 2], [19, 11], [29, 11], [21, 17], [24, 28],
+        [16, 22], [8, 28], [11, 17], [3, 11], [13, 11]];
+      const inside = (x, y) => {
+        let hit = false;
+        for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
+            const [xi, yi] = points[i];
+            const [xj, yj] = points[j];
+            if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+        }
+        return hit;
+      };
+      for (let y = 2; y < 30; y += 1) {
+        for (let x = 2; x < 30; x += 1) {
+            if (inside(x + 0.5, y + 0.5)) put(x, y, (x + y + phase) % 7 === 0 ? "#fff1a8" : "#ffd34f");
+        }
+      }
     }
     return frame;
   }
 
   function loadTemplate(name, vibrate = true) {
-    const templates = {
-      heart: Array.from({ length: 4 }, (_, phase) => makeTemplate("heart", phase)),
-      pacman: Array.from({ length: 4 }, (_, phase) => makeTemplate("pacman", phase)),
-      rainbow: Array.from({ length: 4 }, (_, phase) => makeTemplate("rainbow", phase)),
-      smiley: Array.from({ length: 4 }, (_, phase) => makeTemplate("smiley", phase)),
-      fire: Array.from({ length: 4 }, (_, phase) => makeTemplate("fire", phase)),
-    };
-    if (!templates[name]) return;
+    if (!["heart", "pacman", "rainbow", "smiley", "fire", "lightning", "controller", "star"].includes(name)) return;
+    markLocalChanges();
     stopAnimation();
     STATE.sourceImage = null;
     $("cropControl").classList.add("hidden");
-    STATE.frames = templates[name]; STATE.frameIndex = 0;
+    STATE.frames = Array.from({ length: 4 }, (_, phase) => makeTemplate(name, phase));
+    STATE.frameIndex = 0;
     EDITOR_TOOLS.clearHistory();
     document.querySelectorAll("[data-template]").forEach((button) => {
       button.classList.toggle("active", button.dataset.template === name);
@@ -808,9 +1035,10 @@
   function stopAnimation() {
     STATE.playing = false;
     cancelAnimationFrame(STATE.animationFrame);
-    $("btnPlay").textContent = "▶ Vorschau abspielen";
-    $("btnPlay").setAttribute("aria-pressed", "false");
     STATE.lastFrameTime = 0;
+    UI_RENDER.onion();
+    $("btnPlay").innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 12 7-12 7V5Z"/></svg>Vorschau abspielen';
+    $("btnPlay").setAttribute("aria-pressed", "false");
   }
 
   function downloadFile(name, blob) {
@@ -823,6 +1051,108 @@
   function haptic(duration = 5) {
     if (navigator.vibrate) navigator.vibrate(duration);
   }
+
+  function navigateTo(page, tactile = true) {
+    const changePage = () => {
+      document.querySelectorAll("[data-page]").forEach((panel) => {
+        panel.hidden = panel.dataset.page !== page;
+        panel.classList.toggle("page-enter", !panel.hidden);
+      });
+      document.querySelectorAll("[data-page-tab]").forEach((tab) => {
+        const active = tab.dataset.pageTab === page;
+        tab.classList.toggle("active", active);
+        if (active) tab.setAttribute("aria-current", "page");
+        else tab.removeAttribute("aria-current");
+      });
+      $("appMain").dataset.activePage = page;
+      window.setTimeout(() => {
+        document.querySelectorAll(".page-enter").forEach((panel) => panel.classList.remove("page-enter"));
+      }, 260);
+      if (tactile) haptic(8);
+    };
+    changePage();
+    if (page === "studio") COLOR_ENGINE.renderFrame();
+  }
+
+  document.querySelectorAll("[data-page-tab]").forEach((tab) => {
+    tab.addEventListener("click", () => navigateTo(tab.dataset.pageTab));
+  });
+  $("btnOpenStudio").addEventListener("click", () => navigateTo("studio"));
+  $("hubStatus").addEventListener("click", () => navigateTo("system"));
+  $("btnAddDevice").addEventListener("click", () => {
+    navigateTo("system");
+    window.setTimeout(() => $("btnFindDevice").focus({ preventScroll: true }), 120);
+  });
+
+  function setTheme(theme, persist = true) {
+    const light = theme === "light";
+    document.documentElement.dataset.theme = light ? "light" : "dark";
+    $("btnThemeToggle").setAttribute("aria-checked", String(light));
+    $("btnThemeToggle").setAttribute("aria-label", light ? "Dunkles Design aktivieren" : "Helles Design aktivieren");
+    document.querySelector('meta[name="theme-color"]').content = light ? "#f8fafc" : "#050505";
+    if (persist) localStorage.setItem(THEME_KEY, light ? "light" : "dark");
+  }
+  $("btnThemeToggle").addEventListener("click", () => {
+    const next = $("btnThemeToggle").getAttribute("aria-checked") === "true" ? "dark" : "light";
+    setTheme(next);
+    haptic(8);
+  });
+  setTheme(localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark", false);
+
+  let installPromptEvent = null;
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    installPromptEvent = event;
+    $("btnInstallApp").hidden = false;
+    $("installHelp").textContent = "Installiere Ironoo für den schnellen Vollbild-Start.";
+  });
+  $("btnInstallApp").addEventListener("click", async () => {
+    if (!installPromptEvent) return;
+    installPromptEvent.prompt();
+    await installPromptEvent.userChoice;
+    installPromptEvent = null;
+    $("btnInstallApp").hidden = true;
+  });
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    navigator.serviceWorker.register("./service-worker.js").catch((error) => {
+      console.error("Service Worker konnte nicht registriert werden:", error);
+    });
+  }
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !window.matchMedia("(display-mode: standalone)").matches) {
+    $("installHelp").textContent = "iOS: Teilen öffnen und „Zum Home-Bildschirm“ wählen.";
+  }
+
+  function updateHubBrightnessLabel() {
+    const value = Number($("hubBrightness").value);
+    $("hubBrightnessLabel").textContent = `${Math.round(value / 255 * 100)} %`;
+    updateRangeFill($("hubBrightness"));
+  }
+
+  $("hubBrightness").addEventListener("input", () => {
+    updateHubBrightnessLabel();
+    window.clearTimeout(STATE.hubBrightnessTimer);
+    if (!FRAME_API.base) return;
+    STATE.hubBrightnessTimer = window.setTimeout(async () => {
+      try {
+        await FRAME_API.setBrightness(Number($("hubBrightness").value));
+      } catch (error) {
+        console.error("Helligkeit konnte nicht übertragen werden:", error);
+        showMessage(`Helligkeit nicht geändert: ${error.message}`);
+      }
+    }, 140);
+  });
+  $("btnHubPower").addEventListener("click", async () => {
+    const button = $("btnHubPower");
+    button.disabled = true;
+    try {
+      await FRAME_API.setPower(!STATE.powerOn);
+    } catch (error) {
+      console.error("Rahmen-Schaltung fehlgeschlagen:", error);
+      showMessage(`Rahmen nicht geschaltet: ${error.message}`);
+    } finally {
+      button.disabled = !FRAME_API.base;
+    }
+  });
 
   function renderRecentColors() {
     const container = $("recentColors");
@@ -880,14 +1210,46 @@
     input.addEventListener("change", () => haptic(5));
   });
 
-  // Zeichen- und Bildausschnitt-Gesten unterscheiden sich über den expliziten Modus.
-  canvas.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    if (event.pointerType === "mouse" && event.button !== 0) return;
+  function applyCanvasTransform() {
+    const zoom = STATE.canvasZoom;
+    const maxPanX = (canvasViewport.clientWidth * (zoom - 1)) / 2;
+    const maxPanY = (canvasViewport.clientHeight * (zoom - 1)) / 2;
+    STATE.canvasPanX = Math.max(-maxPanX, Math.min(maxPanX, STATE.canvasPanX));
+    STATE.canvasPanY = Math.max(-maxPanY, Math.min(maxPanY, STATE.canvasPanY));
+    canvasContent.style.transform = `translate(${STATE.canvasPanX}px, ${STATE.canvasPanY}px) scale(${zoom})`;
+    canvasViewport.dataset.zoom = `${Math.round(zoom * 100)}%`;
+  }
+
+  function cancelCanvasAction(restore = false) {
+    if (restore && STATE.strokeSnapshot) {
+      STATE.frames[STATE.frameIndex] = STATE.strokeSnapshot.frame;
+      STATE.undo = STATE.strokeSnapshot.undo;
+      STATE.redo = STATE.strokeSnapshot.redo;
+      EDITOR_TOOLS.syncHistory();
+      COLOR_ENGINE.renderFrame();
+      renderFrameStrip();
+      updateMetaInfo();
+    }
+    if (restore && STATE.cropSnapshot) {
+      $("cropX").value = STATE.cropSnapshot.x;
+      $("cropY").value = STATE.cropSnapshot.y;
+      updateCropLabels();
+      IMAGE_PROC.schedule();
+    }
+    STATE.strokeSnapshot = null;
+    STATE.cropSnapshot = null;
+    STATE.drawing = false;
+    STATE.cropDragging = false;
+    STATE.pointerPosition = null;
+    STATE.lastDrawPoint = null;
+  }
+
+  function beginCanvasAction(event) {
     const { x, y } = EDITOR_TOOLS.coordinates(event);
     if (STATE.cropMode && STATE.sourceImage) {
-      STATE.cropDragging = true; STATE.pointerPosition = { x: event.clientX, y: event.clientY };
-      canvas.setPointerCapture(event.pointerId);
+      STATE.cropDragging = true;
+      STATE.pointerPosition = { x: event.clientX, y: event.clientY };
+      STATE.cropSnapshot = { x: $("cropX").value, y: $("cropY").value };
       return;
     }
     if (STATE.tool === "picker") {
@@ -900,13 +1262,143 @@
       EDITOR_TOOLS.fill(x, y);
       return;
     }
+    STATE.strokeSnapshot = {
+      frame: STATE.frames[STATE.frameIndex].slice(),
+      undo: STATE.undo.slice(),
+      redo: STATE.redo.slice(),
+    };
     EDITOR_TOOLS.remember();
     STATE.drawing = true;
     STATE.lastDrawPoint = { x, y };
-    canvas.setPointerCapture(event.pointerId);
     EDITOR_TOOLS.stroke(x, y);
+  }
+
+  function beginTouchGesture() {
+    cancelCanvasAction(true);
+    const points = [...STATE.touchPointers.entries()].slice(0, 2);
+    if (points.length < 2) return;
+    const [firstId, first] = points[0];
+    const [secondId, second] = points[1];
+    const center = {
+      x: (first.clientX + second.clientX) / 2,
+      y: (first.clientY + second.clientY) / 2,
+    };
+    STATE.touchGesture = {
+      pointerIds: [firstId, secondId],
+      startDistance: Math.max(1, Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY)),
+      startCenter: center,
+      startZoom: STATE.canvasZoom,
+      startPanX: STATE.canvasPanX,
+      startPanY: STATE.canvasPanY,
+      startedAt: Math.min(first.startedAt, second.startedAt),
+      maxPointers: STATE.touchPointers.size,
+      maxTravel: 0,
+    };
+  }
+
+  function updateTouchGesture(event) {
+    const point = STATE.touchPointers.get(event.pointerId);
+    if (!point) return;
+    point.clientX = event.clientX;
+    point.clientY = event.clientY;
+    const travel = Math.hypot(point.clientX - point.startX, point.clientY - point.startY);
+    if (STATE.touchGesture) {
+      STATE.touchGesture.maxTravel = Math.max(STATE.touchGesture.maxTravel, travel);
+      if (STATE.touchPointers.size >= 2) {
+        const [first, second] = STATE.touchGesture.pointerIds.map((id) => STATE.touchPointers.get(id));
+        if (!first || !second) return;
+        const distance = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+        const centerX = (first.clientX + second.clientX) / 2;
+        const centerY = (first.clientY + second.clientY) / 2;
+        STATE.canvasZoom = Math.max(1, Math.min(3, STATE.touchGesture.startZoom * distance / STATE.touchGesture.startDistance));
+        STATE.canvasPanX = STATE.touchGesture.startPanX + centerX - STATE.touchGesture.startCenter.x;
+        STATE.canvasPanY = STATE.touchGesture.startPanY + centerY - STATE.touchGesture.startCenter.y;
+        applyCanvasTransform();
+      }
+      return;
+    }
+    if (STATE.cropDragging && STATE.pointerPosition) {
+      const rect = canvas.getBoundingClientRect();
+      const dx = event.clientX - STATE.pointerPosition.x;
+      const dy = event.clientY - STATE.pointerPosition.y;
+      const zoom = Number($("zoomSlider").value) / 100;
+      const cropSize = Math.min(STATE.sourceImage.naturalWidth, STATE.sourceImage.naturalHeight) / zoom;
+      const cropSpanX = STATE.sourceImage.naturalWidth - cropSize;
+      const cropSpanY = STATE.sourceImage.naturalHeight - cropSize;
+      if (cropSpanX > 0) {
+        $("cropX").value = String(Math.max(-100, Math.min(100,
+          Number($("cropX").value) - dx / rect.width * cropSize * 200 / cropSpanX)));
+      }
+      if (cropSpanY > 0) {
+        $("cropY").value = String(Math.max(-100, Math.min(100,
+          Number($("cropY").value) - dy / rect.height * cropSize * 200 / cropSpanY)));
+      }
+      STATE.pointerPosition = { x: event.clientX, y: event.clientY };
+      updateCropLabels(); IMAGE_PROC.schedule();
+      return;
+    }
+    if (STATE.drawing) {
+      const { x, y } = EDITOR_TOOLS.coordinates(event);
+      EDITOR_TOOLS.stroke(x, y);
+    }
+  }
+
+  function finishPointer(event, canceled = false) {
+    const wasTouch = STATE.touchPointers.has(event.pointerId);
+    if (wasTouch) STATE.touchPointers.delete(event.pointerId);
+    if (canceled) {
+      STATE.touchPointers.clear();
+      STATE.touchGesture = null;
+      cancelCanvasAction(true);
+      return;
+    }
+    if (STATE.touchGesture) {
+      if (STATE.touchPointers.size === 0) {
+        const gesture = STATE.touchGesture;
+        const duration = performance.now() - gesture.startedAt;
+        if (gesture.maxTravel < 12 && duration < 360) {
+          if (gesture.maxPointers === 2) EDITOR_TOOLS.undo();
+          else if (gesture.maxPointers === 3) EDITOR_TOOLS.redo();
+          if (gesture.maxPointers === 2 || gesture.maxPointers === 3) haptic(12);
+        }
+        STATE.touchGesture = null;
+      }
+      return;
+    }
+    if (wasTouch || event.pointerType !== "touch") {
+      cancelCanvasAction(false);
+      renderFrameStrip();
+      updateMetaInfo();
+    }
+  }
+
+  // Ein Finger malt; ab zwei aktiven Fingern wird die Arbeitsfläche navigiert.
+  canvasViewport.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    canvasViewport.setPointerCapture(event.pointerId);
+    if (event.pointerType === "touch") {
+      const now = performance.now();
+      STATE.touchPointers.set(event.pointerId, {
+        clientX: event.clientX,
+        clientY: event.clientY,
+        startX: event.clientX,
+        startY: event.clientY,
+        startedAt: now,
+      });
+      if (STATE.touchPointers.size >= 2) {
+        if (!STATE.touchGesture) beginTouchGesture();
+        else STATE.touchGesture.maxPointers = Math.max(STATE.touchGesture.maxPointers, STATE.touchPointers.size);
+        return;
+      }
+    }
+    if (!STATE.touchGesture) beginCanvasAction(event);
   });
-  canvas.addEventListener("pointermove", (event) => {
+  canvasViewport.addEventListener("pointermove", (event) => {
+    if (STATE.touchPointers.has(event.pointerId)) {
+      updateTouchGesture(event);
+      return;
+    }
     if (STATE.cropDragging && STATE.pointerPosition) {
       const rect = canvas.getBoundingClientRect();
       const dx = event.clientX - STATE.pointerPosition.x;
@@ -932,13 +1424,11 @@
       EDITOR_TOOLS.stroke(x, y);
     }
   });
-  const endPointer = () => {
-    STATE.drawing = false; STATE.cropDragging = false; STATE.pointerPosition = null; STATE.lastDrawPoint = null;
-    renderFrameStrip(); updateMetaInfo();
-  };
-  canvas.addEventListener("pointerup", endPointer);
-  canvas.addEventListener("pointercancel", endPointer);
-  canvas.addEventListener("lostpointercapture", endPointer);
+  canvasViewport.addEventListener("pointerup", (event) => finishPointer(event));
+  canvasViewport.addEventListener("pointercancel", (event) => finishPointer(event, true));
+  canvasViewport.addEventListener("lostpointercapture", (event) => {
+    if (STATE.touchPointers.has(event.pointerId) || STATE.drawing || STATE.cropDragging) finishPointer(event, true);
+  });
 
   function setTool(tool) {
     STATE.tool = tool;
@@ -975,6 +1465,21 @@
     haptic();
     if (STATE.cropMode && !STATE.sourceImage) showMessage("Zum Ziehen zuerst ein Foto laden.");
   });
+  $("btnOnionSkin").addEventListener("click", (event) => {
+    STATE.onionSkin = !STATE.onionSkin;
+    event.currentTarget.classList.toggle("active", STATE.onionSkin);
+    event.currentTarget.setAttribute("aria-pressed", String(STATE.onionSkin));
+    event.currentTarget.setAttribute("aria-label", STATE.onionSkin ? "Onion Skinning deaktivieren" : "Onion Skinning aktivieren");
+    UI_RENDER.onion();
+    haptic();
+  });
+  $("btnCanvasReset").addEventListener("click", () => {
+    STATE.canvasZoom = 1;
+    STATE.canvasPanX = 0;
+    STATE.canvasPanY = 0;
+    applyCanvasTransform();
+    haptic();
+  });
   $("btnGlow").addEventListener("click", (event) => {
     const enabled = event.currentTarget.getAttribute("aria-pressed") !== "true";
     event.currentTarget.setAttribute("aria-pressed", String(enabled));
@@ -988,9 +1493,16 @@
     haptic();
   }));
 
-  function useSourceImage(image, message, vibrate, background = "#ffffff") {
+  function useSourceImage(
+    image,
+    message,
+    vibrate,
+    background = "#ffffff",
+    enhancement = { contrast: 100, sharpness: 0, mode: "pixel" },
+  ) {
     STATE.sourceImage = image;
     STATE.sourceImageBackground = background;
+    STATE.sourceEnhancement = enhancement;
     $("zoomSlider").value = "100"; $("cropX").value = "0"; $("cropY").value = "0";
     ["zoomSlider", "cropX", "cropY"].forEach((id) => updateRangeFill($(id)));
     document.querySelectorAll("[data-template]").forEach((button) => button.classList.remove("active"));
@@ -998,6 +1510,66 @@
     updateCropLabels(); IMAGE_PROC.process();
     if (message) showMessage(message, vibrate);
   }
+
+  function renderUploadPreview() {
+    if (!STATE.pendingImage) return;
+    const contrast = Number($("uploadContrast").value);
+    const sharpness = Number($("uploadSharpness").value);
+    const colors = IMAGE_PROC.adjustPixels(
+      IMAGE_PROC.readImage(STATE.pendingImage, "#ffffff", 1, 0, 0),
+      { contrast, sharpness, mode: STATE.uploadMode },
+    );
+    const preview = $("uploadPreview");
+    const previewContext = preview.getContext("2d");
+    const image = previewContext.createImageData(CONFIG.width, CONFIG.height);
+    colors.forEach((hex, index) => {
+      const [red, green, blue] = COLOR_ENGINE.rgb(hex);
+      image.data.set([red, green, blue, 255], index * 4);
+    });
+    previewContext.putImageData(image, 0, 0);
+    preview.dataset.mode = STATE.uploadMode;
+    $("uploadContrastLabel").textContent = `${contrast} %`;
+    $("uploadSharpnessLabel").textContent = `${sharpness} %`;
+  }
+
+  function closeUploadDialog() {
+    STATE.pendingImage = null;
+    $("mediaInput").value = "";
+    $("uploadDialog").close();
+  }
+  $("btnCancelUpload").addEventListener("click", closeUploadDialog);
+  $("btnCloseUpload").addEventListener("click", closeUploadDialog);
+  $("uploadDialog").addEventListener("close", () => {
+    STATE.pendingImage = null;
+    $("mediaInput").value = "";
+  });
+  document.querySelectorAll("[data-upload-mode]").forEach((button) => {
+    button.addEventListener("click", () => {
+      STATE.uploadMode = button.dataset.uploadMode;
+      document.querySelectorAll("[data-upload-mode]").forEach((modeButton) => {
+        const active = modeButton === button;
+        modeButton.classList.toggle("active", active);
+        modeButton.setAttribute("aria-pressed", String(active));
+      });
+      renderUploadPreview();
+      haptic();
+    });
+  });
+  ["uploadContrast", "uploadSharpness"].forEach((id) => {
+    $(id).addEventListener("input", renderUploadPreview);
+  });
+  $("btnApplyUpload").addEventListener("click", () => {
+    if (!STATE.pendingImage) return;
+    const image = STATE.pendingImage;
+    const enhancement = {
+      contrast: Number($("uploadContrast").value),
+      sharpness: Number($("uploadSharpness").value),
+      mode: STATE.uploadMode,
+    };
+    $("uploadDialog").close();
+    STATE.pendingImage = null;
+    useSourceImage(image, "Bild wurde mit deinen Smart-Upload-Einstellungen übernommen.", true, "#ffffff", enhancement);
+  });
 
   function runBootSequence() {
     const token = ++STATE.bootToken;
@@ -1100,7 +1672,7 @@
 
   $("btnLogoDemo").addEventListener("click", () => loadLogoDemo());
 
-  // Bilddatei laden und Regleränderungen pro Animationsframe bündeln.
+  // Upload erst nach der interaktiven Vorschau auf die Zeichenfläche übernehmen.
   $("mediaInput").addEventListener("change", () => {
     const file = $("mediaInput").files && $("mediaInput").files[0];
     if (!file) return;
@@ -1112,7 +1684,20 @@
     const objectUrl = URL.createObjectURL(file);
     image.onload = () => {
       URL.revokeObjectURL(objectUrl);
-      useSourceImage(image, "Bild wurde in den 64 × 64-Frame geladen.", true);
+      STATE.pendingImage = image;
+      STATE.uploadMode = "pixel";
+      $("uploadContrast").value = "100";
+      $("uploadSharpness").value = "20";
+      updateRangeFill($("uploadContrast"));
+      updateRangeFill($("uploadSharpness"));
+      document.querySelectorAll("[data-upload-mode]").forEach((button) => {
+        const active = button.dataset.uploadMode === "pixel";
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
+      });
+      renderUploadPreview();
+      $("uploadDialog").showModal();
+      $("mediaInput").value = "";
     };
     image.onerror = () => {
       URL.revokeObjectURL(objectUrl);
@@ -1133,6 +1718,7 @@
     STATE.filter = button.dataset.filter;
     document.querySelectorAll("[data-filter]").forEach((filter) => filter.classList.toggle("active", filter === button));
     IMAGE_PROC.schedule();
+    renderUploadPreview();
     haptic();
   }));
   $("brightnessSlider").addEventListener("input", () => {
@@ -1140,11 +1726,13 @@
     $("brightnessLabel").textContent = $("brightnessLabel").value;
     POWER_CALC.schedule();
     IMAGE_PROC.schedule();
+    renderUploadPreview();
   });
   $("contrastSlider").addEventListener("input", () => {
     $("contrastLabel").value = `${$("contrastSlider").value} %`;
     $("contrastLabel").textContent = $("contrastLabel").value;
     IMAGE_PROC.schedule();
+    renderUploadPreview();
   });
   $("glowSlider").addEventListener("input", () => {
     STATE.glowIntensity = Number($("glowSlider").value);
@@ -1154,25 +1742,30 @@
     COLOR_ENGINE.renderGlow();
   });
   $("speedSlider").addEventListener("input", () => {
-    $("speedLabel").value = `${$("speedSlider").value} ms`;
+    const milliseconds = Number($("speedSlider").value);
+    $("speedLabel").value = `${(1000 / milliseconds).toFixed(1)} FPS · ${milliseconds} ms`;
     $("speedLabel").textContent = $("speedLabel").value;
+    markLocalChanges();
   });
 
   // Frame-Leiste verwaltet Einzelbilder; vorhandene Frames bleiben unabhängig editierbar.
   $("btnAddFrame").addEventListener("click", () => {
     if (STATE.frames.length >= CONFIG.frameLimit) return showMessage("Maximale PXF-Framezahl erreicht.");
+    markLocalChanges();
     STATE.frames.splice(STATE.frameIndex + 1, 0, Array(PIXEL_COUNT).fill(CONFIG.defaultColor));
     STATE.frameIndex += 1; EDITOR_TOOLS.clearHistory();
     UI_RENDER.strip(); UI_RENDER.meta(); COLOR_ENGINE.renderFrame();
   });
   $("btnDuplicateFrame").addEventListener("click", () => {
     if (STATE.frames.length >= CONFIG.frameLimit) return showMessage("Maximale PXF-Framezahl erreicht.");
+    markLocalChanges();
     STATE.frames.splice(STATE.frameIndex + 1, 0, STATE.frames[STATE.frameIndex].slice());
     STATE.frameIndex += 1; EDITOR_TOOLS.clearHistory();
     UI_RENDER.strip(); UI_RENDER.meta(); COLOR_ENGINE.renderFrame();
     showMessage("Frame kopiert.");
   });
   $("btnDeleteFrame").addEventListener("click", () => {
+    markLocalChanges();
     if (STATE.frames.length === 1) {
       STATE.frames[0] = Array(PIXEL_COUNT).fill(CONFIG.defaultColor);
       EDITOR_TOOLS.clearHistory();
@@ -1188,7 +1781,7 @@
     else {
       if (STATE.frames.length < 2) return showMessage("Für eine Animation mindestens zwei Frames anlegen.");
       STATE.playing = true; STATE.lastFrameTime = 0;
-      event.currentTarget.textContent = "Ⅱ Vorschau pausieren";
+      event.currentTarget.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM15 5h3v14h-3z"/></svg>Vorschau pausieren';
       event.currentTarget.setAttribute("aria-pressed", "true");
       STATE.animationFrame = requestAnimationFrame(animationLoop);
     }
@@ -1273,18 +1866,65 @@
     downloadFile("pixel-frame.pxf", PXF_PROTOCOL.encode());
     showMessage("PXF2-Datei wurde heruntergeladen.", true);
   });
-  $("btnUploadFrame").addEventListener("click", async () => {
+  async function sendFrames(frames = STATE.frames, sourceButton = null) {
+    if (STATE.transferBusy) return;
+    STATE.transferBusy = true;
+    const revision = STATE.revision;
+    const snapshot = frames.map((frame) => frame.slice());
     const button = $("btnUploadFrame");
     button.disabled = true;
-    try { await FRAME_API.upload(); }
+    const label = button.querySelector("span");
+    button.classList.remove("is-success");
+    button.classList.add("is-sending");
+    button.querySelector(".icon").innerHTML = '<path d="M7 17 17 7M7 7h10v10"/>';
+    label.textContent = "Übertrage …";
+    if (sourceButton) {
+      sourceButton.disabled = true;
+      sourceButton.classList.remove("is-success");
+      sourceButton.classList.add("is-sending");
+      sourceButton.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>';
+    }
+    try {
+      await FRAME_API.upload(snapshot);
+      if (STATE.revision === revision) {
+        button.classList.add("is-success");
+        button.querySelector(".icon").innerHTML = '<path d="m5 12 4 4L19 6"/>';
+        label.textContent = "Aktiv · erneut senden";
+      } else {
+        $("transferStatus").textContent = "Übertragen · Änderungen währenddessen sind noch lokal.";
+        $("transferStatus").dataset.state = "";
+      }
+      if (sourceButton) {
+        sourceButton.classList.remove("is-sending");
+        sourceButton.classList.add("is-success");
+        sourceButton.title = "Gesendet";
+        sourceButton.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
+      }
+    }
     catch (error) {
+      $("transferStatus").textContent = `Fehler · ${error.message}`;
+      $("transferStatus").dataset.state = "error";
+      if (sourceButton) {
+        sourceButton.classList.remove("is-sending");
+        sourceButton.title = "Erneut versuchen";
+        sourceButton.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>';
+      }
+      button.querySelector(".icon").innerHTML = '<path d="M7 17 17 7M7 7h10v10"/>';
       FRAME_API.setConnectionState(Boolean(error.status));
       console.error("Übertragung fehlgeschlagen:", error);
       showMessage(`Übertragung fehlgeschlagen: ${error.message}`);
-    } finally { button.disabled = false; }
-  });
+    } finally {
+      button.disabled = false;
+      button.classList.remove("is-sending");
+      if (!button.classList.contains("is-success")) label.textContent = "Auf Bilderrahmen senden";
+      if (sourceButton) sourceButton.disabled = false;
+      STATE.transferBusy = false;
+    }
+  }
+  $("btnUploadFrame").addEventListener("click", () => sendFrames());
   $("deviceAddress").value = localStorage.getItem(CONFIG.deviceKey) || "http://ironoo-frame.local";
   $("btnConnectDevice").addEventListener("click", async () => {
+    FRAME_API.cancelDiscovery();
     try {
       await FRAME_API.connect();
       showMessage("Bilderrahmen verbunden.", true);
@@ -1311,6 +1951,7 @@
     if (event.target.value) showMessage(`„${event.target.value}“ im Setup-Portal auswählen und das Passwort eingeben.`);
   });
   $("btnConnectBle").addEventListener("click", async () => {
+    FRAME_API.cancelDiscovery();
     try {
       await FRAME_API.connectBluetooth();
       showMessage("Bluetooth-Verbindung hergestellt.", true);
@@ -1354,6 +1995,7 @@
   });
 
   UI_RENDER.grid();
+  UI_RENDER.presets();
   UI_RENDER.strip();
   UI_RENDER.meta();
   COLOR_ENGINE.renderFrame();
@@ -1361,11 +2003,13 @@
   FRAME_API.checkConnection();
   $("brightnessLabel").textContent = `${$("brightnessSlider").value} / 255`;
   $("contrastLabel").textContent = `${$("contrastSlider").value} %`;
-  $("speedLabel").textContent = `${$("speedSlider").value} ms`;
+  $("speedLabel").textContent = `${(1000 / Number($("speedSlider").value)).toFixed(1)} FPS · ${$("speedSlider").value} ms`;
   $("glowLabel").textContent = `${STATE.glowIntensity} %`;
+  updateHubBrightnessLabel();
   $("frameBezel").style.setProperty("--glow-strength", String(STATE.glowIntensity / 100));
   setActiveColor(STATE.activeColor, false);
   $("frameBezel").classList.add("glow");
+  navigateTo("devices", false);
 
   // Das Ironoo-Logo dient nach der Einschaltanimation als direkt editierbares Startmotiv.
   loadLogoDemo(false);

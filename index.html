@@ -3,14 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0A0C10">
+  <meta name="theme-color" content="#050505">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ironoo">
   <title>IRONOO — 64 × 64 LED Frame</title>
   <link rel="icon" type="image/png" href="assets/ironoo-logo.png">
+  <link rel="apple-touch-icon" href="assets/ironoo-logo.png">
+  <link rel="manifest" href="manifest.json">
   <link rel="preload" as="image" href="assets/ironoo-logo.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="app-shell">
+    <nav class="app-navigation" id="appNavigation" aria-label="Hauptnavigation">
+      <a class="nav-brand" href="#" aria-label="Ironoo Frame Studio"><span class="brand-mark"><img src="assets/ironoo-logo.png" alt=""></span><span>IRONOO<small>FRAME STUDIO</small></span></a>
+      <button class="nav-tab active" type="button" data-page-tab="devices" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 7h10v10H7zM3 9h4M17 15h4"/></svg><span>Geräte</span></button>
+      <button class="nav-tab" type="button" data-page-tab="studio"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/></svg><span>Studio</span></button>
+      <button class="nav-tab" type="button" data-page-tab="gallery"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg><span>Galerie</span></button>
+      <button class="nav-tab" type="button" data-page-tab="system"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.9h-2.8l-.3-1.9a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.9h2.8l.3 1.9a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/></svg><span>System</span></button>
+    </nav>
     <header class="topbar">
       <a class="brand" href="#" aria-label="Ironoo Frame Studio">
         <span class="brand-mark" aria-hidden="true">
@@ -21,8 +34,37 @@
       <span class="status-badge offline" id="connectionBadge" aria-live="polite">Nicht verbunden</span>
     </header>
 
-    <main>
-      <section class="card preview-card" aria-labelledby="previewTitle">
+    <main id="appMain" data-active-page="devices">
+      <section class="card hub-device-card" data-page="devices" aria-labelledby="hubTitle">
+        <div class="card-heading">
+          <div><p class="eyebrow">DEINE GERÄTE</p><h1 id="hubTitle">Smart Home</h1></div>
+          <button class="hub-status offline" id="hubStatus" type="button" aria-label="Verbindungsstatus und Fehlerhilfe öffnen"><i></i><span>Nicht verbunden</span></button>
+        </div>
+        <div class="hub-device-layout">
+          <div class="hub-frame-preview" id="hubFramePreview">
+            <canvas id="devicePreviewCanvas" width="64" height="64" aria-label="Aktuelles Bild auf dem Bilderrahmen"></canvas>
+            <div class="boot-overlay" id="bootOverlay" aria-hidden="true"><canvas id="bootCanvas" width="64" height="64"></canvas></div>
+          </div>
+          <div class="hub-device-details">
+            <p class="device-kicker"><span class="status-led offline" id="hubDeviceLed"></span>64 × 64 PIXEL FRAME</p>
+            <h2>Ironoo Pixel Frame</h2>
+            <p class="helper" id="hubDeviceState">Verbinde dich mit deinem Rahmen, um ihn hier zu steuern.</p>
+            <button class="button power-toggle" id="btnHubPower" type="button" aria-pressed="false" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0"/></svg><span>Einschalten</span></button>
+            <div class="hub-brightness">
+              <div class="range-heading"><label for="hubBrightness">Helligkeit</label><output id="hubBrightnessLabel" for="hubBrightness">55 %</output></div>
+              <input id="hubBrightness" type="range" min="5" max="255" value="140" aria-label="Rahmenhelligkeit">
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="card hub-quick-card" data-page="devices" aria-labelledby="quickTitle">
+        <div class="card-heading"><div><p class="eyebrow">SCHNELLZUGRIFF</p><h2 id="quickTitle">Dein nächster Schritt</h2></div></div>
+        <button class="quick-action" id="btnOpenStudio" type="button"><span class="quick-action-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/></svg></span><span><strong>Im Studio gestalten</strong><small>Pixel malen, Animationen und Upload</small></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+        <button class="quick-action" id="btnAddDevice" type="button"><span class="quick-action-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span><strong>Gerät hinzufügen</strong><small>WLAN, Bluetooth oder Setup-Portal</small></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+        <div class="future-device"><span class="status-led searching"></span><span>Weitere Ironoo-Geräte</span><small>Bereit für zukünftige Produkte</small></div>
+      </section>
+
+      <section class="card preview-card" data-page="studio" aria-labelledby="previewTitle">
         <div class="card-heading">
           <div><p class="eyebrow">LIVE-VORSCHAU <span class="live-dot"></span></p><h1 id="previewTitle">Dein Pixel-Frame</h1></div>
           <span class="frame-size">64 × 64 <span>·</span> 4.096 LEDs</span>
@@ -39,11 +81,13 @@
         <div class="frame-stage">
           <div class="frame-bezel" id="frameBezel">
             <div class="mat-opening">
-              <canvas id="glowCanvas" width="320" height="320" aria-hidden="true"></canvas>
-              <canvas id="pixelCanvas" width="64" height="64" aria-label="64-mal-64-Pixel-Editor"></canvas>
-              <canvas id="gridCanvas" width="64" height="64" aria-hidden="true"></canvas>
-              <div class="boot-overlay" id="bootOverlay" aria-hidden="true">
-                <canvas id="bootCanvas" width="64" height="64"></canvas>
+              <div class="canvas-viewport" id="canvasViewport">
+                <div class="canvas-content" id="canvasContent">
+                  <canvas id="glowCanvas" width="320" height="320" aria-hidden="true"></canvas>
+                  <canvas id="pixelCanvas" width="64" height="64" aria-label="64-mal-64-Pixel-Editor"></canvas>
+                  <canvas id="onionCanvas" width="64" height="64" aria-hidden="true"></canvas>
+                  <canvas id="gridCanvas" width="64" height="64" aria-hidden="true"></canvas>
+                </div>
               </div>
             </div>
           </div>
@@ -52,36 +96,20 @@
           <span id="metaInfo">64 × 64 Pixel · 1 Frame · 12.288 Bytes/Frame</span>
           <span id="powerEstimate" class="power-estimate" aria-live="polite">Stromschätzung wird berechnet …</span>
         </div>
+        <p class="gesture-hint">Touch: 1 Finger malt · 2 Finger zoomen/verschieben · 2-Finger-Tipp Undo · 3-Finger-Tipp Redo</p>
 
       </section>
 
-      <section class="card editor-card" aria-labelledby="editorTitle">
+      <section class="card editor-card" data-page="studio" aria-labelledby="editorTitle">
         <div class="card-heading"><div><p class="eyebrow">PIXEL-WERKZEUGE</p><h2 id="editorTitle">Direkt bearbeiten</h2></div></div>
-        <div class="frame-controls">
-          <div class="frame-toolbar">
-            <strong>Frames <span id="frameCount">1</span></strong>
-            <div class="frame-actions">
-              <button class="button compact" id="btnAddFrame" type="button">+ Frame</button>
-              <button class="button compact" id="btnDuplicateFrame" type="button">Kopieren</button>
-              <button class="button compact" id="btnDeleteFrame" type="button">Löschen</button>
-            </div>
-          </div>
-          <div class="frame-strip" id="frameStrip" aria-label="Animationsframes"></div>
-          <button class="button secondary play-button" id="btnPlay" type="button" aria-pressed="false">▶ Vorschau abspielen</button>
-        </div>
         <div class="editor-tools">
           <div class="tool-group drawing-tools" role="group" aria-label="Zeichenwerkzeuge">
-            <button class="tool-button active" id="toolDraw" type="button" aria-label="Pinsel" title="Pinsel" aria-pressed="true"><span aria-hidden="true">✎</span><small>Pinsel</small></button>
-            <button class="tool-button" id="toolEraser" type="button" aria-label="Radierer" title="Radierer" aria-pressed="false"><span aria-hidden="true">▰</span><small>Radierer</small></button>
-            <button class="tool-button" id="toolFill" type="button" aria-label="Farbeimer" title="Farbeimer" aria-pressed="false"><span aria-hidden="true">▧</span><small>Füllen</small></button>
-            <button class="tool-button" id="toolPicker" type="button" aria-label="Pipette" title="Pipette" aria-pressed="false"><span aria-hidden="true">⌖</span><small>Pipette</small></button>
-            <button class="tool-button history-button" id="btnUndo" type="button" aria-label="Rückgängig" title="Rückgängig" disabled><span aria-hidden="true">↶</span><small>Undo</small></button>
-            <button class="tool-button history-button" id="btnRedo" type="button" aria-label="Wiederholen" title="Wiederholen" disabled><span aria-hidden="true">↷</span><small>Redo</small></button>
-          </div>
-          <div class="tool-group secondary-tools">
-            <button class="tool-button" id="btnSymmetry" type="button" aria-label="Symmetrie" title="Symmetrie" aria-pressed="false">↔ Symmetrie</button>
-            <button class="tool-button" id="btnGrid" type="button" aria-label="Raster einblenden" title="Raster" aria-pressed="false">▦ Raster</button>
-            <button class="tool-button" id="btnCropMode" type="button" aria-label="Bildausschnitt verschieben" title="Ausschnitt verschieben" aria-pressed="false">✥ Ausschnitt</button>
+            <button class="tool-button active" id="toolDraw" type="button" aria-label="Pinsel" title="Pinsel" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/><path d="m13 7 4 4"/></svg><small>Pinsel</small></button>
+            <button class="tool-button" id="toolEraser" type="button" aria-label="Radierer" title="Radierer" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 21-4-4a2 2 0 0 1 0-2.8l9.2-9.2a2 2 0 0 1 2.8 0l6 6a2 2 0 0 1 0 2.8L14 21"/><path d="m6 12 6 6M2 21h20"/></svg><small>Radierer</small></button>
+            <button class="tool-button" id="toolFill" type="button" aria-label="Farbeimer" title="Füllen" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m19 11-7.5-7.5a2.1 2.1 0 0 0-3 0L4 8l9 9 6-6Z"/><path d="m2 21 6.5-6.5M14 13l-2 2M19 15v.01"/></svg><small>Füllen</small></button>
+            <button class="tool-button" id="toolPicker" type="button" aria-label="Pipette" title="Pipette" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 22 1-1h3l9-9"/><path d="m3 21 6-6M14.5 6.5l3 3"/><path d="m16 4 4 4-9 9-4-4 9-9Z"/></svg><small>Pipette</small></button>
+            <button class="tool-button history-button" id="btnUndo" type="button" aria-label="Rückgängig" title="Rückgängig" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/></svg><small>Undo</small></button>
+            <button class="tool-button history-button" id="btnRedo" type="button" aria-label="Wiederholen" title="Wiederholen" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 15-6.7L21 13"/></svg><small>Redo</small></button>
           </div>
         </div>
         <div class="palette-heading"><strong>LED-Farben</strong><output id="activeColorLabel">Cyan</output></div>
@@ -93,12 +121,44 @@
           <button class="color-dot" style="--dot-color:#ffbf3f" type="button" data-color="#ffbf3f" aria-label="Amber" title="Amber"></button>
           <button class="color-dot" style="--dot-color:#32d6a0" type="button" data-color="#32d6a0" aria-label="Mint" title="Mint"></button>
           <button class="color-dot" style="--dot-color:#b58aff" type="button" data-color="#b58aff" aria-label="Violett" title="Violett"></button>
-          <label class="color-wheel" title="Eigene LED-Farbe wählen"><span aria-hidden="true">+</span><input id="customColor" type="color" value="#00d8ff" aria-label="Eigene Farbe wählen"></label>
+          <label class="color-wheel" title="Eigene LED-Farbe wählen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><input id="customColor" type="color" value="#00d8ff" aria-label="Eigene Farbe wählen"></label>
         </div>
         <div class="recent-colors hidden" id="recentColorBlock"><span>Zuletzt</span><div id="recentColors" aria-label="Zuletzt verwendete Farben"></div></div>
+
+        <button class="button btn-primary upload-button" id="btnUploadFrame" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg><span>Auf Bilderrahmen senden</span></button>
+        <p class="transfer-status" id="transferStatus" aria-live="polite">Dein Motiv bleibt lokal, bis du es hier aktiv sendest.</p>
+
+        <details class="advanced-tools">
+          <summary><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.9h-2.8l-.3-1.9a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.9h2.8l.3 1.9a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/></svg>Erweiterte Werkzeuge</summary>
+          <div class="tool-group secondary-tools">
+            <button class="tool-button" id="btnSymmetry" type="button" aria-label="Symmetrie" title="Symmetrie" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 7l-4 5 4 5M16 7l4 5-4 5"/></svg><span>Symmetrie</span></button>
+            <button class="tool-button" id="btnGrid" type="button" aria-label="Raster einblenden" title="Raster" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg><span>Raster</span></button>
+            <button class="tool-button" id="btnCropMode" type="button" aria-label="Bildausschnitt verschieben" title="Ausschnitt verschieben" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="m8 12 4-4 4 4M12 8v8"/></svg><span>Ausschnitt</span></button>
+            <button class="tool-button" id="btnOnionSkin" type="button" aria-label="Onion Skinning aktivieren" title="Vorherigen Frame einblenden" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg><span>Onion Skin</span></button>
+            <button class="tool-button" id="btnCanvasReset" type="button" aria-label="Arbeitsfläche zurücksetzen" title="Zoom und Position zurücksetzen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/></svg><span>Ansicht reset</span></button>
+          </div>
+          <div class="control-block">
+            <div class="range-heading"><label for="speedSlider">Animationstempo</label><output id="speedLabel" for="speedSlider">5 FPS · 200 ms</output></div>
+            <input id="speedSlider" type="range" min="40" max="1000" step="20" value="200">
+          </div>
+          <p class="helper">Zwei Finger zoomen und verschieben die Arbeitsfläche. Ein Tipp mit zwei Fingern macht rückgängig, drei Finger wiederholen.</p>
+        </details>
+
+        <div class="frame-controls">
+          <div class="frame-toolbar">
+            <strong>Frames <span id="frameCount">1</span></strong>
+            <div class="frame-actions">
+              <button class="button compact" id="btnAddFrame" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Frame</button>
+              <button class="button compact" id="btnDuplicateFrame" type="button" title="Aktiven Frame duplizieren"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>Duplizieren</button>
+              <button class="button compact" id="btnDeleteFrame" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg>Löschen</button>
+            </div>
+          </div>
+          <div class="frame-strip" id="frameStrip" aria-label="Animationsframes"></div>
+          <button class="button secondary play-button" id="btnPlay" type="button" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 12 7-12 7V5Z"/></svg>Vorschau abspielen</button>
+        </div>
       </section>
 
-      <section class="card connection-card" aria-labelledby="connectionTitle">
+      <section class="card connection-card" data-page="system" aria-labelledby="connectionTitle">
         <div class="card-heading">
           <div><p class="eyebrow">GERÄTEVERBINDUNG</p><h2 id="connectionTitle">Bilderrahmen verbinden</h2></div>
           <span class="connection-state" id="deviceState" aria-live="polite">Noch nicht verbunden</span>
@@ -129,10 +189,11 @@
         </details>
       </section>
 
-      <section class="card controls-card" aria-labelledby="controlsTitle">
+      <section class="card controls-card" data-page="studio" aria-labelledby="controlsTitle">
         <div class="card-heading"><div><p class="eyebrow">GESTALTEN</p><h2 id="controlsTitle">Dein Motiv</h2></div></div>
         <div class="control-tabs" role="tablist" aria-label="Motiv-Einstellungen">
           <button class="control-tab active" id="tabImage" type="button" role="tab" aria-selected="true" aria-controls="panelImage" data-control-tab="image">Motiv</button>
+          <button class="control-tab" id="tabPresets" type="button" role="tab" aria-selected="false" aria-controls="panelPresets" data-control-tab="presets">Vorlagen</button>
           <button class="control-tab" id="tabEffects" type="button" role="tab" aria-selected="false" aria-controls="panelEffects" data-control-tab="effects">Effekte</button>
           <button class="control-tab" id="tabFrame" type="button" role="tab" aria-selected="false" aria-controls="panelFrame" data-control-tab="frame">Frame</button>
         </div>
@@ -140,22 +201,16 @@
           <div class="logo-demo">
             <img id="ironooLogoArtwork" class="logo-artwork" src="assets/ironoo-logo.png" alt="Originales Ironoo-Logo" width="240" height="240">
             <div class="logo-demo-copy"><span class="eyebrow">STARTMOTIV</span><strong>Ironoo Logo</strong><small>Direkt als 64 × 64 LED-Matrix erleben.</small></div>
-            <button class="button secondary compact" id="btnLogoDemo" type="button">Demo laden <span aria-hidden="true">↗</span></button>
+            <button class="button secondary compact" id="btnLogoDemo" type="button">Demo laden <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></button>
           </div>
           <label class="file-picker">
-            <span class="file-picker-icon" aria-hidden="true">↑</span>
+            <span class="file-picker-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/></svg></span>
             <span><strong>Foto oder Bild auswählen</strong><small>Mediathek oder Dateien · automatisch quadratisch</small></span>
             <input id="mediaInput" type="file" accept="image/*">
           </label>
-          <div class="control-block preset-block">
-            <span class="control-label">Motive zum Antippen</span>
-            <div class="preset-carousel" id="presetCarousel" aria-label="Pixel-Art-Vorlagen">
-              <button class="preset-card" type="button" data-template="heart"><span class="preset-art heart-art" aria-hidden="true">♥</span><strong>Herz</strong></button>
-              <button class="preset-card" type="button" data-template="pacman"><span class="preset-art pacman-art" aria-hidden="true">◕</span><strong>Arcade</strong></button>
-              <button class="preset-card" type="button" data-template="rainbow"><span class="preset-art wave-art" aria-hidden="true">≋</span><strong>Welle</strong></button>
-              <button class="preset-card" type="button" data-template="smiley"><span class="preset-art smile-art" aria-hidden="true">☺</span><strong>Smiley</strong></button>
-              <button class="preset-card" type="button" data-template="fire"><span class="preset-art fire-art" aria-hidden="true">♨</span><strong>Flamme</strong></button>
-            </div>
+          <div class="transform-row">
+            <button class="button secondary" id="btnRotate" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L4 8"/><path d="M4 4v4h4M4 13a8 8 0 0 0 14 5l2-2"/><path d="M20 20v-4h-4"/></svg>90° drehen</button>
+            <button class="button secondary" id="btnFlip" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 8l4-4 4 4M13 16l4 4 4-4"/></svg>Spiegeln</button>
           </div>
           <div id="cropControl" class="control-block crop-panel hidden">
             <div class="range-heading"><label for="zoomSlider">Ausschnitt-Zoom</label><output id="zoomLabel" for="zoomSlider">100 %</output></div>
@@ -166,9 +221,20 @@
             <input id="cropY" type="range" min="-100" max="100" value="0">
             <p class="helper">Das Bild wird quadratisch beschnitten. Zoom und Position passen den Ausschnitt an.</p>
           </div>
-          <div class="transform-row">
-            <button class="button secondary" id="btnRotate" type="button">↻ 90° drehen</button>
-            <button class="button secondary" id="btnFlip" type="button">⇋ Horizontal spiegeln</button>
+        </div>
+        <div class="control-panel" id="panelPresets" role="tabpanel" aria-labelledby="tabPresets" data-control-panel="presets" hidden>
+          <div class="control-block preset-block">
+            <span class="control-label">Pixel-Art für 64 × 64</span>
+            <div class="preset-carousel" id="presetCarousel" aria-label="Pixel-Art-Vorlagen">
+              <button class="preset-card" type="button" data-template="heart"><canvas class="preset-art" width="64" height="64" aria-hidden="true"></canvas><strong>Herz</strong></button>
+              <button class="preset-card" type="button" data-template="smiley"><canvas class="preset-art" width="64" height="64" aria-hidden="true"></canvas><strong>Smiley</strong></button>
+              <button class="preset-card" type="button" data-template="lightning"><canvas class="preset-art" width="64" height="64" aria-hidden="true"></canvas><strong>Blitz</strong></button>
+              <button class="preset-card" type="button" data-template="controller"><canvas class="preset-art" width="64" height="64" aria-hidden="true"></canvas><strong>Controller</strong></button>
+              <button class="preset-card" type="button" data-template="fire"><canvas class="preset-art" width="64" height="64" aria-hidden="true"></canvas><strong>Flamme</strong></button>
+              <button class="preset-card" type="button" data-template="star"><canvas class="preset-art" width="64" height="64" aria-hidden="true"></canvas><strong>Stern</strong></button>
+              <button class="preset-card" type="button" data-template="pacman"><canvas class="preset-art" width="64" height="64" aria-hidden="true"></canvas><strong>Arcade</strong></button>
+              <button class="preset-card" type="button" data-template="rainbow"><canvas class="preset-art" width="64" height="64" aria-hidden="true"></canvas><strong>Welle</strong></button>
+            </div>
           </div>
         </div>
         <div class="control-panel" id="panelEffects" role="tabpanel" aria-labelledby="tabEffects" data-control-panel="effects" hidden>
@@ -194,22 +260,24 @@
           </div>
         </div>
         <div class="control-panel" id="panelFrame" role="tabpanel" aria-labelledby="tabFrame" data-control-panel="frame" hidden>
-          <div class="control-block">
-            <div class="range-heading"><label for="speedSlider">Frame-Geschwindigkeit</label><output id="speedLabel" for="speedSlider">200 ms</output></div>
-            <input id="speedSlider" type="range" min="40" max="1000" step="20" value="200">
-          </div>
           <div class="action-grid">
             <button class="button secondary" id="btnSaveGallery" type="button">In Galerie speichern</button>
             <button class="button secondary" id="btnClearCanvas" type="button">Leeren</button>
-            <button class="button secondary" id="btnLedTest" type="button">LED-Test</button>
-            <button class="button secondary" id="btnDownloadPxf" type="button">PXF herunterladen</button>
+            <button class="button secondary" id="btnLedTest" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></svg>LED-Test</button>
+            <button class="button secondary" id="btnDownloadPxf" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>PXF herunterladen</button>
           </div>
-          <button class="button btn-primary upload-button" id="btnUploadFrame" type="button">An Bilderrahmen senden <span aria-hidden="true">→</span></button>
           <p class="helper power-note">Stromschätzung: 20 mA je Farbkanal plus 180 mA Grundlast. Softwarelimit: 7,5 A; keine Messung und kein elektrischer Schutz.</p>
         </div>
       </section>
 
-      <section class="card gallery-card" aria-labelledby="galleryTitle">
+      <section class="card system-settings-card" data-page="system" aria-labelledby="systemSettingsTitle">
+        <div class="card-heading"><div><p class="eyebrow">APP-EINSTELLUNGEN</p><h2 id="systemSettingsTitle">System & Darstellung</h2></div></div>
+        <div class="setting-row"><span><strong>Helles Design</strong><small>Kontrastreiche Oberfläche für helle Umgebungen</small></span><button class="theme-switch" id="btnThemeToggle" type="button" role="switch" aria-checked="false" aria-label="Helles Design aktivieren"><i></i></button></div>
+        <div class="setting-row install-row"><span><strong>Ironoo installieren</strong><small id="installHelp">Zum Home-Bildschirm hinzufügen für ein App-Erlebnis.</small></span><button class="button secondary" id="btnInstallApp" type="button" hidden>Installieren</button></div>
+        <p class="app-info">IRONOO FRAME STUDIO <span>64 × 64 · OFFLINE-FIRST · PWA</span></p>
+      </section>
+
+      <section class="card gallery-card" data-page="gallery" aria-labelledby="galleryTitle">
         <div class="card-heading gallery-heading">
           <div><p class="eyebrow">SAMMLUNG</p><h2 id="galleryTitle">Deine Galerie <span class="gallery-count" id="galleryCount">0</span></h2></div>
           <div class="gallery-actions">
@@ -223,6 +291,29 @@
     <footer>IRONOO FRAME STUDIO <span>64 × 64 <i>·</i> OFFLINE FIRST</span></footer>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
+  <dialog class="upload-dialog" id="uploadDialog" aria-labelledby="uploadTitle">
+    <div class="upload-dialog-card">
+      <div class="card-heading"><div><p class="eyebrow">SMART-UPLOAD</p><h2 id="uploadTitle">Bild vorbereiten</h2></div><button class="icon-button" id="btnCloseUpload" type="button" aria-label="Vorschau schließen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button></div>
+      <p class="helper upload-copy">Vorschau und Bildwirkung einstellen, bevor das Motiv auf die 64 × 64-Matrix übernommen wird.</p>
+      <div class="upload-preview-frame"><canvas id="uploadPreview" width="64" height="64" aria-label="Vorschau des verpixelten Bildes"></canvas></div>
+      <div class="upload-mode" role="group" aria-label="Pixel-Darstellung">
+        <button class="active" type="button" data-upload-mode="pixel" aria-pressed="true">Klare Pixel</button>
+        <button type="button" data-upload-mode="soft" aria-pressed="false">Weicher Verlauf</button>
+      </div>
+      <div class="control-block">
+        <div class="range-heading"><label for="uploadContrast">Kontrast</label><output id="uploadContrastLabel" for="uploadContrast">100 %</output></div>
+        <input id="uploadContrast" type="range" min="50" max="200" value="100">
+      </div>
+      <div class="control-block">
+        <div class="range-heading"><label for="uploadSharpness">Schärfe</label><output id="uploadSharpnessLabel" for="uploadSharpness">20 %</output></div>
+        <input id="uploadSharpness" type="range" min="0" max="100" value="20">
+      </div>
+      <div class="upload-dialog-actions">
+        <button class="button secondary" id="btnCancelUpload" type="button">Abbrechen</button>
+        <button class="button btn-primary" id="btnApplyUpload" type="button">Auf Arbeitsfläche übernehmen</button>
+      </div>
+    </div>
+  </dialog>
   <script src="app.js"></script>
 </body>
 </html>
