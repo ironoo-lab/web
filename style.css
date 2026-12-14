@@ -682,3 +682,43 @@ footer i { padding: 0 4px; color: #44505e; font-style: normal; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+/* Keep the editor comfortable on desktop and prevent narrow layouts from overflowing. */
+.app-shell { width: min(1160px, calc(100% - 40px)); }
+main { grid-template-columns: minmax(0, 1.05fr) minmax(360px, .95fr); gap: 16px; }
+.card { padding: 20px; }
+.frame-stage { min-height: 340px; padding: 20px; }
+.frame-bezel { width: min(100%, 360px); }
+.connection-card, .gallery-card { grid-column: 1 / -1; }
+.connection-card .card-heading { margin-bottom: 12px; }
+.connection-state { color: var(--muted); font-size: 10px; }
+.device-connect-row, .wifi-scan-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.device-address-label { color: #d8e0e9; font-size: 10px; font-weight: 650; }
+.device-address { flex: 1 1 220px; min-width: 180px; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #0b1018; color: var(--text); font-size: 11px; }
+.device-address:focus { border-color: var(--accent); }
+.wifi-scan-row { margin-top: 9px; }
+.setup-link { display: inline-flex; align-items: center; text-decoration: none; }
+.error-help { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.018); }
+.error-help summary { color: #dce5ed; font-size: 10px; font-weight: 650; cursor: pointer; }
+.error-help dl { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 7px 12px; margin: 12px 0 8px; font-size: 10px; }
+.error-help dt { color: #e4b46e; font-weight: 700; }
+.error-help dd { margin: 0; color: var(--muted); }
+.error-help p { margin-bottom: 0; }
+.status-badge { white-space: nowrap; }
+
+@media (max-width: 920px) {
+  .app-shell { width: min(760px, calc(100% - 32px)); }
+  main { grid-template-columns: minmax(0,1fr); }
+  .preview-card, .editor-card, .controls-card, .connection-card, .gallery-card { grid-column: 1; grid-row: auto; }
+  .frame-stage { min-height: 0; }
+}
+@media (max-width: 560px) {
+  .app-shell { width: calc(100% - 16px); }
+  .card { padding: 13px; }
+  .preview-card { position: static; }
+  .frame-bezel { width: min(100%, 240px); }
+  .device-connect-row > .device-address-label { flex-basis: 100%; }
+  .device-address { flex-basis: 100%; min-width: 0; }
+  .device-connect-row .button { flex: 1 1 auto; }
+  .error-help dl { grid-template-columns: 1fr; gap: 3px; }
+  .error-help dd { margin-bottom: 7px; }
+}

@@ -7,9 +7,16 @@
     height: 64,
     galleryKey: "pixel-frame-gallery-v1",
     defaultColor: "#000000",
-    frameLimit: 65535,
+    frameLimit: 120,
     powerLimitMa: 7500,
+    deviceKey: "ironoo-frame-device-url",
     api: { upload: "/api/upload", settings: "/api/settings", test: "/api/test" },
+  };
+  const BLE_CONFIG = {
+    service: "8d6f0001-4b6a-4f4e-9e2d-1a9f6b000001",
+    upload: "8d6f0002-4b6a-4f4e-9e2d-1a9f6b000001",
+    control: "8d6f0003-4b6a-4f4e-9e2d-1a9f6b000001",
+    status: "8d6f0004-4b6a-4f4e-9e2d-1a9f6b000001",
   };
   // 64×64 1-Bit-Matrix aus dem Original-Logo, proportional auf die Matrix eingepasst.
   const IRONOO_BOOT_BITMAP = [
@@ -454,28 +461,84 @@
     },
   };
 
-  // Kommuniziert ausschließlich über die unveränderten ESP32-Endpunkte.
+  // Kommuniziert über lokales WLAN oder Web Bluetooth mit dem Bilderrahmen.
   const FRAME_API = {
+    base: "",
+    bleDevice: null,
+    bleUpload: null,
+    bleControl: null,
+    bleStatus: null,
+    normalizeAddress(address) {
+      const input = address.trim();
+      const url = new URL(/^https?:\/\//i.test(input) ? input : `http://${input}`);
+      if (!["http:", "https:"].includes(url.protocol)) throw new Error("Bitte eine HTTP- oder HTTPS-Geräteadresse eingeben.");
+      return url.origin;
+    },
+    deviceUrl() {
+      return this.base || $("deviceAddress").value.trim().replace(/\/+$/, "");
+    },
+    endpoint(path) {
+      return `${this.deviceUrl()}${path}`;
+    },
+    async probe(url, options = {}) {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 2500);
+      try {
+        return await fetch(url, { ...options, signal: controller.signal });
+      } finally {
+        window.clearTimeout(timer);
+      }
+    },
+    async connect(base = $("deviceAddress").value) {
+      const normalized = this.normalizeAddress(base);
+      const response = await this.probe(`${normalized}/api/settings`, { cache: "no-store" });
+      if (!response.ok) throw new Error(`Gerät antwortet mit HTTP ${response.status}.`);
+      if (!(response.headers.get("content-type") || "").includes("application/json")) {
+        throw new Error("Unter dieser Adresse wurde kein Ironoo-Frame gefunden.");
+      }
+      const status = await response.json();
+      this.base = normalized;
+      localStorage.setItem(CONFIG.deviceKey, normalized);
+      $("deviceAddress").value = normalized;
+      $("deviceState").textContent = status.errorCode
+        ? `${status.errorCode} · ${status.errorCode === "E01" ? "WLAN einrichten" : status.errorCode === "E02" ? "Noch kein Bild gespeichert" : "Übertragung prüfen"}`
+        : "WLAN verbunden";
+      this.setConnectionState(true);
+      return status;
+    },
     setConnectionState(online) {
       const badge = $("connectionBadge");
-      const wasOnline = badge.classList.contains("online");
-      badge.textContent = online ? "Verbunden" : "Offline";
+      badge.textContent = online ? "Verbunden" : "Nicht verbunden";
       badge.classList.toggle("online", online);
       badge.classList.toggle("offline", !online);
-      if (online && !wasOnline && STATE.bootComplete) runBootSequence();
     },
     async checkConnection() {
-      try {
-        const response = await fetch(CONFIG.api.settings);
-        this.setConnectionState(response.ok);
-      } catch {
-        this.setConnectionState(false);
+      const saved = localStorage.getItem(CONFIG.deviceKey);
+      const candidates = [...new Set([
+        $("deviceAddress").value.trim(),
+        saved,
+        "http://ironoo-frame.local",
+        "http://192.168.4.1",
+      ].filter(Boolean))];
+      for (const candidate of candidates) {
+        try {
+          await this.connect(candidate);
+          $("deviceState").textContent = candidate.includes("192.168.4.1")
+            ? "Setup-Hotspot erreichbar"
+            : "WLAN verbunden";
+          return true;
+        } catch {
+          // A failed candidate is expected while looking for an offline device.
+        }
       }
+      this.setConnectionState(false);
+      $("deviceState").textContent = "Nicht gefunden · WLAN oder Bluetooth verbinden";
+      return false;
     },
     async post(path, body, contentType) {
       let response;
       try {
-        response = await fetch(path, {
+        response = await fetch(this.endpoint(path), {
           method: "POST",
           headers: contentType ? { "Content-Type": contentType } : undefined,
           body,
@@ -496,6 +559,29 @@
       return response;
     },
     async upload() {
+      if (this.bleUpload && this.bleControl) {
+        const bytes = new Uint8Array(await PXF_PROTOCOL.encode().arrayBuffer());
+        const sendChunks = async (chunkSize) => {
+          for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+            await this.bleUpload.writeValue(bytes.slice(offset, offset + chunkSize));
+          }
+        };
+        try {
+          await sendChunks(180);
+        } catch (error) {
+          try {
+            await this.bleControl.writeValue(new TextEncoder().encode("ABORT"));
+            await sendChunks(20);
+          } catch {
+            throw error;
+          }
+        }
+        await this.bleControl.writeValue(new TextEncoder().encode("COMMIT"));
+        const status = new TextDecoder().decode(await this.bleStatus.readValue());
+        if (status !== "SAVED") throw new Error(`Bluetooth-Übertragung fehlgeschlagen (${status || "keine Bestätigung"}).`);
+        showMessage("Motiv per Bluetooth an den Bilderrahmen gesendet.", true);
+        return;
+      }
       const settings = {
         brightness: Number($("brightnessSlider").value),
         delay: Number($("speedSlider").value),
@@ -510,6 +596,58 @@
     async test() {
       await this.post(CONFIG.api.test, JSON.stringify({ duration: 750 }), "application/json");
       showMessage("LED-Test an den Bilderrahmen gesendet.", true);
+    },
+    async scanWifi() {
+      const candidates = [...new Set([
+        $("deviceAddress").value.trim(),
+        localStorage.getItem(CONFIG.deviceKey),
+        "http://192.168.4.1",
+      ].filter(Boolean))];
+      let lastError;
+      for (const candidate of candidates) {
+        const base = this.normalizeAddress(candidate);
+        for (const endpoint of ["/wifi-scan", "/api/wifi-scan"]) {
+          try {
+            const response = await this.probe(`${base}${endpoint}`, { cache: "no-store" });
+            if (!response.ok) throw new Error(`WLAN-Suche antwortet mit HTTP ${response.status}.`);
+            const data = await response.json();
+            if (data.error) throw new Error(data.error);
+            const list = $("wifiNetworks");
+            list.replaceChildren(new Option("WLAN auswählen …", ""));
+            for (const network of data.networks || []) {
+              list.add(new Option(`${network.ssid} (${network.rssi} dBm)${network.open ? " · offen" : ""}`, network.ssid));
+            }
+            list.hidden = false;
+            if (!(data.networks || []).length) showMessage("Keine WLAN-Netze gefunden. Prüfe, ob du mit Ironoo-Frame-Setup verbunden bist.");
+            return;
+          } catch (error) {
+            lastError = error;
+          }
+        }
+      }
+      throw lastError || new Error("Kein erreichbares Setup-Portal gefunden.");
+    },
+    async connectBluetooth() {
+      if (!navigator.bluetooth) throw new Error("Web Bluetooth ist in diesem Browser nicht verfügbar. Nutze WLAN oder Chrome auf Android/Desktop.");
+      const device = await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: "Ironoo" }],
+        optionalServices: [BLE_CONFIG.service],
+      });
+      const server = await device.gatt.connect();
+      const service = await server.getPrimaryService(BLE_CONFIG.service);
+      this.bleUpload = await service.getCharacteristic(BLE_CONFIG.upload);
+      this.bleControl = await service.getCharacteristic(BLE_CONFIG.control);
+      this.bleStatus = await service.getCharacteristic(BLE_CONFIG.status);
+      this.bleDevice = device;
+      device.addEventListener("gattserverdisconnected", () => {
+        this.bleUpload = null;
+        this.bleControl = null;
+        this.bleStatus = null;
+        $("deviceState").textContent = "Bluetooth getrennt";
+        this.setConnectionState(false);
+      }, { once: true });
+      $("deviceState").textContent = `Bluetooth verbunden${device.name ? ` · ${device.name}` : ""}`;
+      this.setConnectionState(true);
     },
   };
 
@@ -1132,6 +1270,42 @@
       console.error("Übertragung fehlgeschlagen:", error);
       showMessage(`Übertragung fehlgeschlagen: ${error.message}`);
     } finally { button.disabled = false; }
+  });
+  $("deviceAddress").value = localStorage.getItem(CONFIG.deviceKey) || "http://ironoo-frame.local";
+  $("btnConnectDevice").addEventListener("click", async () => {
+    try {
+      await FRAME_API.connect();
+      showMessage("Bilderrahmen verbunden.", true);
+    } catch (error) {
+      $("deviceState").textContent = error.message;
+      FRAME_API.setConnectionState(false);
+      showMessage(`Verbindung fehlgeschlagen: ${error.message}`);
+    }
+  });
+  $("btnFindDevice").addEventListener("click", async () => {
+    $("deviceState").textContent = "Suche nach ironoo-frame.local …";
+    if (await FRAME_API.checkConnection()) showMessage("Bilderrahmen gefunden.", true);
+    else showMessage("Nicht gefunden. Gerät im gleichen WLAN verbinden oder Setup-Hotspot öffnen.");
+  });
+  $("btnScanWifi").addEventListener("click", async () => {
+    try {
+      await FRAME_API.scanWifi();
+    } catch (error) {
+      console.error("WLAN-Suche fehlgeschlagen:", error);
+      showMessage(`WLAN-Suche nicht möglich: ${error.message}`);
+    }
+  });
+  $("wifiNetworks").addEventListener("change", (event) => {
+    if (event.target.value) showMessage(`„${event.target.value}“ im Setup-Portal auswählen und das Passwort eingeben.`);
+  });
+  $("btnConnectBle").addEventListener("click", async () => {
+    try {
+      await FRAME_API.connectBluetooth();
+      showMessage("Bluetooth-Verbindung hergestellt.", true);
+    } catch (error) {
+      console.error("Bluetooth-Verbindung fehlgeschlagen:", error);
+      showMessage(`Bluetooth nicht verfügbar: ${error.message}`);
+    }
   });
   $("btnExportGal").addEventListener("click", () => {
     downloadFile("pixel-frame-galerie.json", new Blob(

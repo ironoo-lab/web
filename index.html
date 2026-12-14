@@ -16,7 +16,7 @@
         </span>
         <span class="brand-title">IRONOO <span>FRAME STUDIO</span></span>
       </a>
-      <span class="status-badge offline" id="connectionBadge">Offline</span>
+      <span class="status-badge offline" id="connectionBadge" aria-live="polite">Nicht verbunden</span>
     </header>
 
     <main>
@@ -94,6 +94,37 @@
           <label class="color-wheel" title="Eigene LED-Farbe wählen"><span aria-hidden="true">+</span><input id="customColor" type="color" value="#00d8ff" aria-label="Eigene Farbe wählen"></label>
         </div>
         <div class="recent-colors hidden" id="recentColorBlock"><span>Zuletzt</span><div id="recentColors" aria-label="Zuletzt verwendete Farben"></div></div>
+      </section>
+
+      <section class="card connection-card" aria-labelledby="connectionTitle">
+        <div class="card-heading">
+          <div><p class="eyebrow">GERÄTEVERBINDUNG</p><h2 id="connectionTitle">Bilderrahmen verbinden</h2></div>
+          <span class="connection-state" id="deviceState" aria-live="polite">Noch nicht verbunden</span>
+        </div>
+        <div class="device-connect-row">
+          <label class="device-address-label" for="deviceAddress">Geräteadresse</label>
+          <input class="device-address" id="deviceAddress" type="url" inputmode="url" autocomplete="url" value="http://ironoo-frame.local" aria-describedby="deviceHelp">
+          <button class="button secondary" id="btnFindDevice" type="button">Automatisch finden</button>
+          <button class="button secondary" id="btnConnectDevice" type="button">Verbinden</button>
+          <button class="button secondary" id="btnConnectBle" type="button">Bluetooth</button>
+        </div>
+        <p class="helper" id="deviceHelp">Für WLAN zuerst mit „Ironoo-Frame-Setup“ verbinden und das Heimnetz einrichten. Bluetooth funktioniert mit Chrome auf Android/Desktop, iPhone und iPad nutzen WLAN. Die Galerie bleibt auf diesem Gerät.</p>
+        <div class="wifi-scan-row">
+          <button class="button compact secondary" id="btnScanWifi" type="button">WLAN-Netze im Setup suchen</button>
+          <select class="device-address" id="wifiNetworks" aria-label="Gefundene WLAN-Netze" hidden>
+            <option value="">Gefundene Netze erscheinen hier</option>
+          </select>
+          <a class="button compact secondary setup-link" id="setupPortalLink" href="http://192.168.4.1/" target="_blank" rel="noopener">Setup-Portal öffnen</a>
+        </div>
+        <details class="error-help">
+          <summary>Status- und Fehlercodes</summary>
+          <dl>
+            <dt>E01 · Kein WLAN</dt><dd>Setup-Hotspot „Ironoo-Frame-Setup“ wählen, Portal öffnen und ein 2,4-GHz-WLAN einrichten.</dd>
+            <dt>E02 · Kein Bild im Speicher</dt><dd>Ein Motiv senden oder eine Animation hochladen. Danach bleibt sie im Gerätespeicher erhalten.</dd>
+            <dt>E03 · Übertragungsfehler</dt><dd>Verbindung prüfen, Gerät und Browser ins gleiche WLAN bringen und erneut senden.</dd>
+          </dl>
+          <p class="helper">„Automatisch finden“ prüft ironoo-frame.local und die Setup-Adresse. Falls dein Browser den Zugriff blockiert, im WLAN mit dem Rahmen bleiben und die Geräteadresse oben manuell öffnen.</p>
+        </details>
       </section>
 
       <section class="card controls-card" aria-labelledby="controlsTitle">
