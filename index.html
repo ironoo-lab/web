@@ -16,7 +16,8 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/ironoo-apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
   <link rel="preload" as="image" href="assets/ironoo-logo.png">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
+  <script defer src="app.js?v=7"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -55,7 +56,7 @@
             <button class="button power-toggle" id="btnHubPower" type="button" aria-pressed="false" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0"/></svg><span>Einschalten</span></button>
             <div class="hub-brightness">
               <div class="range-heading"><label for="hubBrightness">Helligkeit</label><output id="hubBrightnessLabel" for="hubBrightness">55 %</output></div>
-              <input id="hubBrightness" type="range" min="5" max="255" value="140" aria-label="Rahmenhelligkeit">
+              <input id="hubBrightness" type="range" min="4" max="255" value="96" aria-label="Rahmenhelligkeit">
             </div>
           </div>
         </div>
@@ -173,7 +174,13 @@
           <button class="button secondary" id="btnConnectDevice" type="button">Verbinden</button>
           <button class="button secondary" id="btnConnectBle" type="button">Bluetooth</button>
         </div>
-        <p class="helper" id="deviceHelp">Für WLAN zuerst mit „Ironoo-Frame-Setup“ verbinden und das Heimnetz einrichten. Bluetooth funktioniert mit Chrome auf Android/Desktop, iPhone und iPad nutzen WLAN. Die Galerie bleibt auf diesem Gerät.</p>
+        <p class="helper" id="deviceHelp">Für WLAN zuerst den PIN auf dem Display als Passwort für „Ironoo-Frame-Setup“ verwenden und das Heimnetz einrichten. Bluetooth funktioniert mit Chrome auf Android/Desktop, iPhone und iPad nutzen WLAN. Die Galerie bleibt auf diesem Gerät.</p>
+        <div class="pairing-row">
+          <label class="device-address-label" for="pairingCode">Einmaliger Kopplungs-PIN</label>
+          <input class="device-address pairing-code" id="pairingCode" type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" placeholder="8 Ziffern vom Display" aria-describedby="pairingHelp">
+          <button class="button secondary" id="btnPairDevice" type="button">Gerät koppeln</button>
+        </div>
+        <p class="helper" id="pairingHelp">Der PIN wird einmalig auf dem Display angezeigt und schützt auch den Setup-Hotspot. Nach dem Koppeln speichert dieser Browser den Zugriffsschlüssel lokal.</p>
         <div class="wifi-scan-row">
           <button class="button compact secondary" id="btnScanWifi" type="button">WLAN-Netze im Setup suchen</button>
           <select class="device-address" id="wifiNetworks" aria-label="Gefundene WLAN-Netze" hidden>
@@ -187,6 +194,7 @@
             <dt>E01 · Kein WLAN</dt><dd>Setup-Hotspot „Ironoo-Frame-Setup“ wählen, Portal öffnen und ein 2,4-GHz-WLAN einrichten.</dd>
             <dt>E02 · Kein Bild im Speicher</dt><dd>Ein Motiv senden oder eine Animation hochladen. Danach bleibt sie im Gerätespeicher erhalten.</dd>
             <dt>E03 · Übertragungsfehler</dt><dd>Verbindung prüfen, Gerät und Browser ins gleiche WLAN bringen und erneut senden.</dd>
+            <dt>E04 · Gerät noch nicht gekoppelt</dt><dd>Den einmaligen 8-stelligen PIN vom Display im Kopplungsfeld eingeben. Danach ist die Steuerung an diesen Browser gebunden.</dd>
           </dl>
           <p class="helper">„Automatisch finden“ prüft ironoo-frame.local und die Setup-Adresse. Falls dein Browser den Zugriff blockiert, im WLAN mit dem Rahmen bleiben und die Geräteadresse oben manuell öffnen.</p>
         </details>
@@ -288,7 +296,7 @@
           <div><strong>Galerie</strong><small>Gespeicherte Motive bleiben lokal in diesem Browser.</small></div>
           <div><strong>Externe Dienste</strong><small>Die Oberfläche lädt keine Analyse- oder Werbe-Skripte.</small></div>
         </div>
-        <p class="security-warning"><strong>Wichtig:</strong> Die Verbindung zum Frame läuft derzeit ohne Anmeldung. Andere Geräte im selben WLAN können je nach Netzwerk auf die Frame-API zugreifen. Nutze ein vertrauenswürdiges WLAN; echte Geräte-Authentifizierung erfordert eine passende Firmware-Änderung.</p>
+        <p class="security-warning"><strong>Wichtig:</strong> Die Geräte-API benötigt jetzt einen persönlichen Kopplungs-Token und akzeptiert Browserzugriffe nur von freigegebenen Ursprüngen. Die Verbindung zum Frame bleibt unverschlüsseltes HTTP; ein Angreifer im selben WLAN oder eine kompromittierte Website kann weiterhin ein Risiko darstellen. Nutze nur ein vertrauenswürdiges WLAN.</p>
       </section>
 
       <section class="card gallery-card" data-page="gallery" aria-labelledby="galleryTitle">
@@ -328,6 +336,5 @@
       </div>
     </div>
   </dialog>
-  <script src="app.js?v=6"></script>
 </body>
 </html>

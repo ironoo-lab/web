@@ -8,7 +8,7 @@
     galleryKey: "pixel-frame-gallery-v1",
     defaultColor: "#000000",
     frameLimit: 120,
-    powerLimitMa: 7500,
+    powerLimitMa: 4800,
     maxGalleryItems: 100,
     maxGalleryImportBytes: 10 * 1024 * 1024,
     deviceKey: "ironoo-frame-device-url",
@@ -551,6 +551,12 @@
       if (!["http:", "https:"].includes(url.protocol)) throw new Error("Bitte eine HTTP- oder HTTPS-Geräteadresse eingeben.");
       return url.origin;
     },
+    tokenKey(address) {
+      return `${CONFIG.deviceKey}.token.${this.normalizeAddress(address)}`;
+    },
+    authToken(address) {
+      return localStorage.getItem(this.tokenKey(address)) || "";
+    },
     deviceUrl() {
       return this.base || $("deviceAddress").value.trim().replace(/\/+$/, "");
     },
@@ -558,10 +564,14 @@
       return `${this.deviceUrl()}${path}`;
     },
     async probe(url, options = {}) {
+      const { timeoutMs = 2500, ...requestOptions } = options;
       const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 2500);
+      const timer = window.setTimeout(() => controller.abort(), timeoutMs);
       try {
-        return await fetch(url, { ...options, signal: controller.signal });
+        const headers = { ...(requestOptions.headers || {}) };
+        const token = this.authToken(new URL(url).origin);
+        if (token) headers.Authorization = `Bearer ${token}`;
+        return await fetch(url, { ...requestOptions, headers, signal: controller.signal });
       } finally {
         window.clearTimeout(timer);
       }
@@ -569,6 +579,11 @@
     async connect(base = $("deviceAddress").value, discoveryId = null) {
       const normalized = this.normalizeAddress(base);
       const response = await this.probe(`${normalized}/api/settings`, { cache: "no-store" });
+      if (response.status === 401) {
+        const error = new Error("Gerät noch nicht gekoppelt. PIN vom Display eingeben und „Gerät koppeln“ wählen.");
+        error.status = 401;
+        throw error;
+      }
       if (!response.ok) throw new Error(`Gerät antwortet mit HTTP ${response.status}.`);
       if (!(response.headers.get("content-type") || "").includes("application/json")) {
         throw new Error("Unter dieser Adresse wurde kein Ironoo-Frame gefunden.");
@@ -589,10 +604,40 @@
         STATE.powerOn = status.hardware.sleepMode === "NONE";
       }
       $("deviceState").textContent = status.errorCode
-        ? `${status.errorCode} · ${status.errorCode === "E01" ? "WLAN einrichten" : status.errorCode === "E02" ? "Noch kein Bild gespeichert" : "Übertragung prüfen"}`
+        ? `${status.errorCode} · ${status.errorCode === "E01" ? "WLAN einrichten" : status.errorCode === "E02" ? "Noch kein Bild gespeichert" : status.errorCode === "E04" ? "Gerät koppeln" : "Übertragung prüfen"}`
         : "WLAN verbunden";
       this.setConnectionState(true);
       return status;
+    },
+    async pair() {
+      const code = $("pairingCode").value.trim();
+      if (!/^\d{8}$/.test(code)) throw new Error("Der Kopplungs-PIN muss genau 8 Ziffern haben.");
+      const normalized = this.normalizeAddress($("deviceAddress").value);
+      const response = await this.probe(`${normalized}/api/pair`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: code }),
+        cache: "no-store",
+        timeoutMs: 10000,
+      });
+      if (!response.ok) {
+        let detail = (await response.text()).trim();
+        try {
+          const parsed = JSON.parse(detail);
+          detail = parsed.error || parsed.message || detail;
+        } catch {
+          // Keep the original server response when it is not JSON.
+        }
+        throw new Error(detail || `Kopplung fehlgeschlagen (HTTP ${response.status}).`);
+      }
+      const result = await response.json();
+      if (typeof result.token !== "string" || !/^[a-f0-9]{32}$/.test(result.token)) {
+        throw new Error("Das Gerät hat keinen gültigen Zugriffsschlüssel zurückgegeben.");
+      }
+      localStorage.setItem(this.tokenKey(normalized), result.token);
+      $("deviceAddress").value = normalized;
+      $("pairingCode").value = "";
+      await this.connect(normalized);
     },
     setConnectionState(online) {
       const badge = $("connectionBadge");
@@ -621,6 +666,7 @@
     },
     async checkConnection() {
       const discoveryId = ++this.discoveryId;
+      let pairingNeeded = false;
       $("hubStatus").classList.add("searching");
       $("hubStatus").querySelector("span").textContent = "Suche …";
       $("hubDeviceLed").classList.add("searching");
@@ -640,14 +686,17 @@
             ? "Setup-Hotspot erreichbar"
             : "WLAN verbunden";
           return true;
-        } catch {
+        } catch (error) {
           if (discoveryId !== this.discoveryId) return false;
+          if (error.status === 401) pairingNeeded = true;
           // A failed candidate is expected while looking for an offline device.
         }
       }
       if (discoveryId !== this.discoveryId) return false;
       this.setConnectionState(false);
-      $("deviceState").textContent = "Nicht gefunden · WLAN oder Bluetooth verbinden";
+      $("deviceState").textContent = pairingNeeded
+        ? "Gerät gefunden · PIN vom Display eingeben und koppeln"
+        : "Nicht gefunden · WLAN oder Bluetooth verbinden";
       $("hubDeviceLed").classList.remove("searching");
       return false;
     },
@@ -656,14 +705,25 @@
       try {
         response = await fetch(this.endpoint(path), {
           method: "POST",
-          headers: contentType ? { "Content-Type": contentType } : undefined,
+            headers: {
+              ...(contentType ? { "Content-Type": contentType } : {}),
+              ...(this.authToken(this.base || $("deviceAddress").value)
+                ? { Authorization: `Bearer ${this.authToken(this.base || $("deviceAddress").value)}` }
+                : {}),
+            },
           body,
         });
       } catch (error) {
         throw new Error(`Keine Verbindung zum Bilderrahmen: ${error.message}`);
       }
       if (!response.ok) {
-        const detail = (await response.text()).trim();
+        let detail = (await response.text()).trim();
+        try {
+          const parsed = JSON.parse(detail);
+          detail = parsed.error || parsed.message || detail;
+        } catch {
+          // Keep the original server response when it is not JSON.
+        }
         const error = new Error(
           detail
             ? `HTTP ${response.status}: ${detail}`
@@ -769,16 +829,13 @@
     },
     async connectBluetooth() {
       if (!navigator.bluetooth) throw new Error("Web Bluetooth ist in diesem Browser nicht verfügbar. Nutze WLAN oder Chrome auf Android/Desktop.");
+      const token = this.authToken($("deviceAddress").value);
+      if (!token) throw new Error("Bluetooth ist erst nach der WLAN-Kopplung mit dem PIN verfügbar.");
       const device = await navigator.bluetooth.requestDevice({
         filters: [{ namePrefix: "Ironoo" }],
         optionalServices: [BLE_CONFIG.service],
       });
       const server = await device.gatt.connect();
-      const service = await server.getPrimaryService(BLE_CONFIG.service);
-      this.bleUpload = await service.getCharacteristic(BLE_CONFIG.upload);
-      this.bleControl = await service.getCharacteristic(BLE_CONFIG.control);
-      this.bleStatus = await service.getCharacteristic(BLE_CONFIG.status);
-      this.bleDevice = device;
       device.addEventListener("gattserverdisconnected", () => {
         this.bleUpload = null;
         this.bleControl = null;
@@ -786,6 +843,40 @@
         $("deviceState").textContent = "Bluetooth getrennt";
         this.setConnectionState(false);
       }, { once: true });
+      const service = await server.getPrimaryService(BLE_CONFIG.service);
+      this.bleUpload = await service.getCharacteristic(BLE_CONFIG.upload);
+      this.bleControl = await service.getCharacteristic(BLE_CONFIG.control);
+      this.bleStatus = await service.getCharacteristic(BLE_CONFIG.status);
+      const statusCharacteristic = this.bleStatus;
+      try {
+        await statusCharacteristic.startNotifications();
+        const authResult = new Promise((resolve, reject) => {
+          const timeout = window.setTimeout(() => {
+            statusCharacteristic.removeEventListener("characteristicvaluechanged", onStatus);
+            reject(new Error("Bluetooth-Kopplung wurde nicht bestätigt."));
+          }, 3000);
+          const onStatus = (event) => {
+            const value = new TextDecoder().decode(event.target.value);
+            if (value !== "AUTHORIZED" && value !== "AUTH_FAILED") return;
+            window.clearTimeout(timeout);
+            statusCharacteristic.removeEventListener("characteristicvaluechanged", onStatus);
+            resolve(value);
+          };
+          statusCharacteristic.addEventListener("characteristicvaluechanged", onStatus);
+        });
+        const [, status] = await Promise.all([
+          this.bleControl.writeValue(new TextEncoder().encode(`AUTH:${token}`)),
+          authResult,
+        ]);
+        if (status !== "AUTHORIZED") throw new Error("Bluetooth-Zugriffsschlüssel wurde abgelehnt.");
+      } catch (error) {
+        if (server.connected) server.disconnect();
+        this.bleUpload = null;
+        this.bleControl = null;
+        this.bleStatus = null;
+        throw error;
+      }
+      this.bleDevice = device;
       $("deviceState").textContent = `Bluetooth verbunden${device.name ? ` · ${device.name}` : ""}`;
       STATE.deviceErrorCode = "";
       this.setConnectionState(true);
@@ -1954,9 +2045,25 @@
       showMessage(`Verbindung fehlgeschlagen: ${error.message}`);
     }
   });
+  $("btnPairDevice").addEventListener("click", async () => {
+    const button = $("btnPairDevice");
+    button.disabled = true;
+    try {
+      await FRAME_API.pair();
+      FRAME_API.setConnectionState(true);
+      showMessage("Gerät sicher mit diesem Browser gekoppelt.", true);
+    } catch (error) {
+      $("deviceState").textContent = error.message;
+      FRAME_API.setConnectionState(false);
+      showMessage(`Kopplung fehlgeschlagen: ${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
   $("btnFindDevice").addEventListener("click", async () => {
     $("deviceState").textContent = "Suche nach ironoo-frame.local …";
     if (await FRAME_API.checkConnection()) showMessage("Bilderrahmen gefunden.", true);
+    else if ($("deviceState").textContent.includes("PIN")) showMessage("Gerät gefunden. PIN vom Display eingeben und koppeln.");
     else showMessage("Nicht gefunden. Gerät im gleichen WLAN verbinden oder Setup-Hotspot öffnen.");
   });
   $("btnScanWifi").addEventListener("click", async () => {

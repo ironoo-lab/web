@@ -40,16 +40,24 @@ lokalen Simulator; ein echter Frame oder Funkhardware ist dafür nicht nötig.
 Ist Port 3000 bereits belegt, den Simulator mit
 `$env:PIXEL_FRAME_SIM_PORT=3001` starten und in der App
 `http://127.0.0.1:3001` eintragen.
+Bei einem anderen Website-Port muss der Simulator außerdem vor dem Start mit
+`$env:PIXEL_FRAME_SIM_ORIGIN='http://127.0.0.1:<Website-Port>'` auf genau
+diesen lokalen App-Origin eingestellt werden.
 
 ## Sicherheit und Datenschutz
 
 Die Website setzt eine Content-Security-Policy, lädt keine Drittanbieter-Skripte
 und begrenzt Galerie-Importe auf 10 MB, 100 Motive und maximal 120 Frames pro
-Animation. Galerie und Einstellungen verbleiben im Browser.
+Animation. Galerie und Einstellungen verbleiben im Browser. Die Geräteverbindung
+verlangt den 8-stelligen PIN vom Display; der ESP32 stellt danach einen
+gerätespezifischen Token aus, den diese Browser-Origin lokal speichert.
 
-Das ist kein vollständiger Schutz vor Angriffen: GitHub Pages kann keine
-benutzerdefinierten HTTP-Sicherheitsheader dieser Website setzen. Vor allem ist
-die Frame-API derzeit nicht authentifiziert und die HTTP-Verbindung zum Frame
-ist unverschlüsselt. Den Frame deshalb nur in einem vertrauenswürdigen WLAN
-verwenden. Echter Zugriffsschutz benötigt zusätzlich eine abgestimmte
-Authentifizierung und sichere Übertragung in der Firmware.
+Die Firmware gibt CORS nur für `https://ironoo-lab.github.io`, lokale
+Entwicklungsadressen und den Setup-Ursprung frei. Der Simulator erlaubt nur
+seinen eigenen lokalen Origin und den konfigurierten App-Origin; andere lokale
+Ports werden abgewiesen. Der Web-Pfad `/web/` gehört nicht zum Origin.
+GitHub Pages kann keine eigenen HTTP-Sicherheitsheader
+liefern. Außerdem bleibt die Verbindung zum ESP32 unverschlüsseltes HTTP; der
+Token ist daher kein Schutz vor einem Angreifer im selben WLAN, Gerätezugriff
+oder einer Kompromittierung des Website-Ursprungs. Verwende den Frame nur in
+einem vertrauenswürdigen WLAN.

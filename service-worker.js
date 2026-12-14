@@ -5,11 +5,11 @@
  * Verbesserte Version: robusteres Precaching, Größen-/Alterslimits,
  * Timeouts überall, korrektes Navigation-Caching.
  *
- * WICHTIG: CACHE_VERSION bei jedem Deployment hochzählen (v7 → v8 …),
+ * WICHTIG: CACHE_VERSION bei jedem Deployment hochzählen (v8 → v9 …),
  * damit Besucher garantiert die neue Version bekommen.
  */
 const CACHE_PREFIX = "ironoo-frame-studio-";
-const CACHE_VERSION = "v7";
+const CACHE_VERSION = "v8";
 const SHELL_CACHE = `${CACHE_PREFIX}shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}runtime-${CACHE_VERSION}`;
 
@@ -28,8 +28,8 @@ const APP_INDEX = new URL("./index.html", self.registration.scope).href;
 const APP_SHELL = [
   "./",
   "./index.html",
-  `./style.css?v=6`,
-  `./app.js?v=6`,
+  `./style.css?v=7`,
+  `./app.js?v=7`,
   "./manifest.json",
   "./assets/ironoo-logo.png",
   "./assets/ironoo-app-icon.svg",

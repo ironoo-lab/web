@@ -691,11 +691,13 @@ main { grid-template-columns: minmax(0, 1.05fr) minmax(360px, .95fr); gap: 16px;
 .connection-card, .gallery-card { grid-column: 1 / -1; }
 .connection-card .card-heading { margin-bottom: 12px; }
 .connection-state { color: var(--muted); font-size: 10px; }
-.device-connect-row, .wifi-scan-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.device-connect-row, .wifi-scan-row, .pairing-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .device-address-label { color: #d8e0e9; font-size: 10px; font-weight: 650; }
 .device-address { flex: 1 1 220px; min-width: 180px; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #0b1018; color: var(--text); font-size: 11px; }
 .device-address:focus { border-color: var(--accent); }
 .wifi-scan-row { margin-top: 9px; }
+.pairing-row { margin-top: 12px; }
+.pairing-code { flex-basis: 180px; max-width: 220px; letter-spacing: .18em; }
 .setup-link { display: inline-flex; align-items: center; text-decoration: none; }
 .error-help { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.018); }
 .error-help summary { color: #dce5ed; font-size: 10px; font-weight: 650; cursor: pointer; }
@@ -719,6 +721,9 @@ main { grid-template-columns: minmax(0, 1.05fr) minmax(360px, .95fr); gap: 16px;
   .device-connect-row > .device-address-label { flex-basis: 100%; }
   .device-address { flex-basis: 100%; min-width: 0; }
   .device-connect-row .button { flex: 1 1 auto; }
+  .pairing-row .device-address-label { flex-basis: 100%; }
+  .pairing-code { flex: 1 1 150px; max-width: none; }
+  .pairing-row .button { flex: 1 1 auto; }
   .error-help dl { grid-template-columns: 1fr; gap: 3px; }
   .error-help dd { margin-bottom: 7px; }
 }
