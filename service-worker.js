@@ -1,10 +1,26 @@
 "use strict";
 
+/**
+ * Ironoo Frame Studio – Service Worker
+ * Verbesserte Version: robusteres Precaching, Größen-/Alterslimits,
+ * Timeouts überall, korrektes Navigation-Caching.
+ *
+ * WICHTIG: CACHE_VERSION bei jedem Deployment hochzählen (v7 → v8 …),
+ * damit Besucher garantiert die neue Version bekommen.
+ */
 const CACHE_PREFIX = "ironoo-frame-studio-";
-const CACHE_VERSION = "v6";
+const CACHE_VERSION = "v7";
 const SHELL_CACHE = `${CACHE_PREFIX}shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}runtime-${CACHE_VERSION}`;
-const MAX_RUNTIME_ITEMS = 60; // Begrenzt Speicherverbrauch auf älteren Geräten
+
+// Limits für den Runtime-Cache (schont Speicher & Quota)
+const MAX_RUNTIME_ITEMS = 60; // max. Anzahl Einträge
+const MAX_RUNTIME_BYTES = 20 * 1024 * 1024; // max. 20 MB gesamt
+const MAX_ENTRY_BYTES = 3 * 1024 * 1024; // einzelne Dateien > 3 MB nicht cachen
+const MAX_ENTRY_AGE_MS = 30 * 24 * 60 * 60 * 1000; // Runtime-Eintrige nach 30 Tagen verwerfen
+
+const NAVIGATION_TIMEOUT_MS = 4000;
+const ASSET_TIMEOUT_MS = 6000;
 
 const APP_INDEX = new URL("./index.html", self.registration.scope).href;
 
@@ -23,50 +39,128 @@ const APP_SHELL = [
   "./assets/ironoo-favicon-32.png",
 ];
 
-// Hilfsfunktion: Fetch mit Timeout (verhindert ewiges Laden bei schwachem WLAN)
-const fetchWithTimeout = (request, timeoutMs = 4500) => {
+// ---------------------------------------------------------------------------
+// Hilfsfunktionen
+// ---------------------------------------------------------------------------
+
+// Fetch mit Timeout (verhindert ewiges Warten bei schwachem WLAN)
+const fetchWithTimeout = (request, timeoutMs) => {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
-  return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(id));
+  return fetch(request, { signal: controller.signal }).finally(() =>
+    clearTimeout(id)
+  );
 };
 
-// Hilfsfunktion: Speicherlimit für Runtime-Cache einhalten (schont RAM & Speicher)
-const trimCache = async (cacheName, maxItems) => {
+// Prüft, ob eine Antwort überhaupt sinnvoll zu cachen ist
+const isCacheable = (response) => {
+  if (!response || !response.ok || response.type !== "basic") return false;
+  // Dateien mit bekannter Größe > Limit überspringen
+  const length = response.headers.get("content-length");
+  if (length && Number(length) > MAX_ENTRY_BYTES) return false;
+  return true;
+};
+
+// Speicherlimit einhalten: erst nach Größe, dann nach Anzahl kappen
+const trimCache = async (cacheName) => {
   const cache = await caches.open(cacheName);
   const keys = await cache.keys();
-  if (keys.length > maxItems) {
-    await Promise.all(keys.slice(0, keys.length - maxItems).map((key) => cache.delete(key)));
+
+  // 1) Nach Anzahl kappen (älteste zuerst löschen)
+  if (keys.length > MAX_RUNTIME_ITEMS) {
+    await Promise.all(
+      keys
+        .slice(0, keys.length - MAX_RUNTIME_ITEMS)
+        .map((key) => cache.delete(key))
+    );
+    return;
+  }
+
+  // 2) Nach Gesamtgröße kappen
+  let total = 0;
+  const entries = [];
+  for (const key of keys) {
+    const response = await cache.match(key);
+    if (!response) continue;
+    const size = Number(response.headers.get("content-length")) || 0;
+    total += size;
+    entries.push({ key, size });
+  }
+  if (total <= MAX_RUNTIME_BYTES) return;
+  for (const { key, size } of entries) {
+    if (total <= MAX_RUNTIME_BYTES) break;
+    await cache.delete(key);
+    total -= size;
   }
 };
 
-// Hilfsfunktion: Nur saubere Antworten cachen
-const putInCache = async (cacheName, key, response, trim = false) => {
-  if (!response?.ok || response.type !== "basic") return;
-  const cache = await caches.open(cacheName);
-  await cache.put(key, response.clone());
-  if (trim) await trimCache(cacheName, MAX_RUNTIME_ITEMS);
+// Alte Runtime-Einträge löschen (verhindert ewig wachsenden Cache)
+const pruneExpiredEntries = async () => {
+  const cache = await caches.open(RUNTIME_CACHE);
+  const now = Date.now();
+  for (const request of await cache.keys()) {
+    const response = await cache.match(request);
+    const cachedAt = Number(
+      response?.headers.get("sw-cached-at") || 0
+    );
+    if (!cachedAt || now - cachedAt > MAX_ENTRY_AGE_MS) {
+      await cache.delete(request);
+    }
+  }
 };
 
-// Strategie 1: Network-First mit Preload & Timeout (für HTML-Navigation)
+// Antwort mit Zeitstempel versehen, damit das Alter prüfbar ist
+const putInCache = async (cacheName, key, response, { trim = false } = {}) => {
+  if (!isCacheable(response)) return;
+  const headers = new Headers(response.headers);
+  headers.set("sw-cached-at", String(Date.now()));
+  const stamped = new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+  const cache = await caches.open(cacheName);
+  await cache.put(key, stamped);
+  if (trim) await trimCache(cacheName);
+};
+
+// ---------------------------------------------------------------------------
+// Strategien
+// ---------------------------------------------------------------------------
+
+// Strategie 1: Network-First mit Preload & Timeout (HTML-Navigation)
 const handleNavigate = async (event) => {
   try {
-    // Nutzt Navigation Preload, falls der Browser es unterstützt (spart Startzeit)
     const preloadResponse = await event.preloadResponse;
-    const response = preloadResponse || (await fetchWithTimeout(event.request, 4000));
-    event.waitUntil(putInCache(SHELL_CACHE, APP_INDEX, response));
+    const response =
+      preloadResponse ||
+      (await fetchWithTimeout(event.request, NAVIGATION_TIMEOUT_MS));
+    // Unter der echten URL cachen, nicht pauschal als APP_INDEX
+    event.waitUntil(putInCache(SHELL_CACHE, event.request, response));
     return response;
   } catch {
-    return (await caches.match(APP_INDEX, { cacheName: SHELL_CACHE })) || Response.error();
+    const fallback =
+      (await caches.match(event.request, { cacheName: SHELL_CACHE })) ||
+      (await caches.match(APP_INDEX, { cacheName: SHELL_CACHE }));
+    if (fallback) return fallback;
+    // Letzte Rettung: jede gecachte HTML-Seite
+    const shell = await caches.open(SHELL_CACHE);
+    for (const req of await shell.keys()) {
+      if (req.mode === "navigate" || req.url.endsWith(".html") || req.url.endsWith("/")) {
+        const match = await shell.match(req);
+        if (match) return match;
+      }
+    }
+    return Response.error();
   }
 };
 
-// Strategie 2: Cache-First für statische Assets mit Query-Version (?v=6) -> 0ms Latenz
+// Strategie 2: Cache-First für versionierte Assets (?v=6) -> 0ms Latenz
 const handleCacheFirst = async (request) => {
   const cached = await caches.match(request);
   if (cached) return cached;
-
   try {
-    const response = await fetch(request);
+    const response = await fetchWithTimeout(request, ASSET_TIMEOUT_MS);
     await putInCache(SHELL_CACHE, request, response);
     return response;
   } catch {
@@ -74,12 +168,12 @@ const handleCacheFirst = async (request) => {
   }
 };
 
-// Strategie 3: Stale-While-Revalidate für sonstige Dateien & Bilder
+// Strategie 3: Stale-While-Revalidate für Bilder & sonstige Dateien
 const handleStaleWhileRevalidate = async (request, event) => {
   const cached = await caches.match(request);
-  const networkUpdate = fetch(request)
+  const networkUpdate = fetchWithTimeout(request, ASSET_TIMEOUT_MS)
     .then(async (response) => {
-      await putInCache(RUNTIME_CACHE, request, response, true);
+      await putInCache(RUNTIME_CACHE, request, response, { trim: true });
       return response;
     })
     .catch(() => null);
@@ -91,39 +185,69 @@ const handleStaleWhileRevalidate = async (request, event) => {
   return (await networkUpdate) || Response.error();
 };
 
-// 1. INSTALL: App-Shell vorab laden
+// ---------------------------------------------------------------------------
+// Lifecycle
+// ---------------------------------------------------------------------------
+
+// INSTALL: App-Shell vorab laden — ein fehlender Pfad killt nicht alles
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
+    (async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      // Jede Datei einzeln laden; Fehler einzeln loggen, aber installieren
+      await Promise.all(
+        APP_SHELL.map(async (path) => {
+          try {
+            await cache.add(new URL(path, self.registration.scope).href);
+          } catch (err) {
+            console.warn(`[SW] Precache fehlgeschlagen: ${path}`, err);
+          }
+        })
+      );
+      await self.skipWaiting();
+    })()
   );
 });
 
-// 2. ACTIVATE: Alte Caches löschen & Navigation Preload aktivieren
+// ACTIVATE: alte Caches löschen, Runtime-Cache aufräumen, Preload aktivieren
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    Promise.all([
-      caches.keys().then((keys) =>
-        Promise.all(
-          keys
-            .filter((k) => k.startsWith(CACHE_PREFIX) && k !== SHELL_CACHE && k !== RUNTIME_CACHE)
-            .map((k) => caches.delete(k))
-        )
-      ),
-      self.registration.navigationPreload?.enable(),
-      self.clients.claim(),
-    ])
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter(
+            (k) =>
+              k.startsWith(CACHE_PREFIX) &&
+              k !== SHELL_CACHE &&
+              k !== RUNTIME_CACHE
+          )
+          .map((k) => caches.delete(k))
+      );
+      try {
+        await pruneExpiredEntries();
+      } catch (err) {
+        console.warn("[SW] Aufräumen fehlgeschlagen", err);
+      }
+      if (self.registration.navigationPreload) {
+        await self.registration.navigationPreload.enable();
+      }
+      await self.clients.claim();
+    })()
   );
 });
 
-// 3. FETCH: Intelligentes Routing je nach Dateityp
+// ---------------------------------------------------------------------------
+// FETCH: Routing je nach Dateityp
+// ---------------------------------------------------------------------------
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (request.cache === "only-if-cached" && request.mode !== "same-origin") return;
+  if (request.cache === "only-if-cached" && request.mode !== "same-origin")
+    return;
 
   // HTML-Seitenaufruf
   if (request.mode === "navigate") {
@@ -131,7 +255,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Versionierte Dateien (?v=...) direkt ohne Netzwerk-Wartezeit aus dem Cache
+  // Versionierte Dateien (?v=...) direkt aus dem Cache
   if (url.searchParams.has("v")) {
     event.respondWith(handleCacheFirst(request));
     return;
@@ -141,8 +265,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(handleStaleWhileRevalidate(request, event));
 });
 
-// 4. MESSAGE: Erlaubt der App, ein sofortiges Update auszulösen
+// MESSAGE: Erlaubt der App, ein sofortiges Update auszulösen
 self.addEventListener("message", (event) => {
   if (event.data === "SKIP_WAITING") self.skipWaiting();
 });
-
