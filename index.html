@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0A0C10">
+  <title>IRONOO — 64 × 64 LED Frame</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Ironoo Frame Studio">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40"><path d="M12 7h12a3 3 0 0 1 3 3v4a3 3 0 0 0 3 3h3v7h-8a3 3 0 0 1-3-3v-4a3 3 0 0 0-3-3h-7zM28 33H16a3 3 0 0 1-3-3v-4a3 3 0 0 0-3-3H7v-7h8a3 3 0 0 1 3 3v4a3 3 0 0 0 3 3h7z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="brand-title">IRONOO <span>FRAME STUDIO</span></span>
+      </a>
+      <span class="status-badge offline" id="connectionBadge">Offline</span>
+    </header>
+
+    <main>
+      <section class="card preview-card" aria-labelledby="previewTitle">
+        <div class="card-heading">
+          <div><p class="eyebrow">LIVE-VORSCHAU <span class="live-dot"></span></p><h1 id="previewTitle">Dein Pixel-Frame</h1></div>
+          <span class="frame-size">64 × 64 <span>·</span> 4.096 LEDs</span>
+        </div>
+
+        <div class="preview-toolbar">
+          <div class="segmented view-switch" aria-label="Vorschaumodus">
+            <button type="button" class="active" data-view="frame">Rahmen-Ansicht</button>
+            <button type="button" data-view="pixel">Pixel-Raster</button>
+          </div>
+          <button class="tool-button" id="btnGlow" type="button" aria-pressed="true">Diffusor-Glow</button>
+        </div>
+
+        <div class="frame-stage">
+          <div class="frame-bezel" id="frameBezel">
+            <div class="mat-opening">
+              <canvas id="glowCanvas" width="320" height="320" aria-hidden="true"></canvas>
+              <canvas id="pixelCanvas" width="64" height="64" aria-label="64-mal-64-Pixel-Editor"></canvas>
+              <canvas id="gridCanvas" width="64" height="64" aria-hidden="true"></canvas>
+              <div class="boot-overlay" id="bootOverlay" aria-hidden="true">
+                <canvas id="bootCanvas" width="64" height="64"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="preview-meta">
+          <span id="metaInfo">64 × 64 Pixel · 1 Frame · 12.288 Bytes/Frame</span>
+          <span id="powerEstimate" class="power-estimate" aria-live="polite">Stromschätzung wird berechnet …</span>
+        </div>
+
+      </section>
+
+      <section class="card editor-card" aria-labelledby="editorTitle">
+        <div class="card-heading"><div><p class="eyebrow">PIXEL-WERKZEUGE</p><h2 id="editorTitle">Direkt bearbeiten</h2></div></div>
+        <div class="frame-controls">
+          <div class="frame-toolbar">
+            <strong>Frames <span id="frameCount">1</span></strong>
+            <div class="frame-actions">
+              <button class="button compact" id="btnAddFrame" type="button">+ Frame</button>
+              <button class="button compact" id="btnDuplicateFrame" type="button">Kopieren</button>
+              <button class="button compact" id="btnDeleteFrame" type="button">Löschen</button>
+            </div>
+          </div>
+          <div class="frame-strip" id="frameStrip" aria-label="Animationsframes"></div>
+          <button class="button secondary play-button" id="btnPlay" type="button" aria-pressed="false">▶ Vorschau abspielen</button>
+        </div>
+        <div class="editor-tools">
+          <div class="tool-group drawing-tools" role="group" aria-label="Zeichenwerkzeuge">
+            <button class="tool-button active" id="toolDraw" type="button" aria-label="Pinsel" title="Pinsel" aria-pressed="true"><span aria-hidden="true">✎</span><small>Pinsel</small></button>
+            <button class="tool-button" id="toolEraser" type="button" aria-label="Radierer" title="Radierer" aria-pressed="false"><span aria-hidden="true">▰</span><small>Radierer</small></button>
+            <button class="tool-button" id="toolFill" type="button" aria-label="Farbeimer" title="Farbeimer" aria-pressed="false"><span aria-hidden="true">▧</span><small>Füllen</small></button>
+            <button class="tool-button" id="toolPicker" type="button" aria-label="Pipette" title="Pipette" aria-pressed="false"><span aria-hidden="true">⌖</span><small>Pipette</small></button>
+            <button class="tool-button history-button" id="btnUndo" type="button" aria-label="Rückgängig" title="Rückgängig" disabled><span aria-hidden="true">↶</span><small>Undo</small></button>
+            <button class="tool-button history-button" id="btnRedo" type="button" aria-label="Wiederholen" title="Wiederholen" disabled><span aria-hidden="true">↷</span><small>Redo</small></button>
+          </div>
+          <div class="tool-group secondary-tools">
+            <button class="tool-button" id="btnSymmetry" type="button" aria-label="Symmetrie" title="Symmetrie" aria-pressed="false">↔ Symmetrie</button>
+            <button class="tool-button" id="btnGrid" type="button" aria-label="Raster einblenden" title="Raster" aria-pressed="false">▦ Raster</button>
+            <button class="tool-button" id="btnCropMode" type="button" aria-label="Bildausschnitt verschieben" title="Ausschnitt verschieben" aria-pressed="false">✥ Ausschnitt</button>
+          </div>
+        </div>
+        <div class="palette-heading"><strong>LED-Farben</strong><output id="activeColorLabel">Cyan</output></div>
+        <div class="palette-bar" id="paletteBar" aria-label="Farbpalette">
+          <button class="color-dot selected" style="--dot-color:#00d8ff" type="button" data-color="#00d8ff" aria-label="Cyan" title="Cyan"></button>
+          <button class="color-dot" style="--dot-color:#2563eb" type="button" data-color="#2563eb" aria-label="Königsblau" title="Königsblau"></button>
+          <button class="color-dot" style="--dot-color:#ffffff" type="button" data-color="#ffffff" aria-label="Weiß" title="Weiß"></button>
+          <button class="color-dot" style="--dot-color:#ff304f" type="button" data-color="#ff304f" aria-label="Signalrot" title="Signalrot"></button>
+          <button class="color-dot" style="--dot-color:#ffbf3f" type="button" data-color="#ffbf3f" aria-label="Amber" title="Amber"></button>
+          <button class="color-dot" style="--dot-color:#32d6a0" type="button" data-color="#32d6a0" aria-label="Mint" title="Mint"></button>
+          <button class="color-dot" style="--dot-color:#b58aff" type="button" data-color="#b58aff" aria-label="Violett" title="Violett"></button>
+          <label class="color-wheel" title="Eigene LED-Farbe wählen"><span aria-hidden="true">+</span><input id="customColor" type="color" value="#00d8ff" aria-label="Eigene Farbe wählen"></label>
+        </div>
+        <div class="recent-colors hidden" id="recentColorBlock"><span>Zuletzt</span><div id="recentColors" aria-label="Zuletzt verwendete Farben"></div></div>
+      </section>
+
+      <section class="card controls-card" aria-labelledby="controlsTitle">
+        <div class="card-heading"><div><p class="eyebrow">GESTALTEN</p><h2 id="controlsTitle">Dein Motiv</h2></div></div>
+        <div class="control-tabs" role="tablist" aria-label="Motiv-Einstellungen">
+          <button class="control-tab active" id="tabImage" type="button" role="tab" aria-selected="true" aria-controls="panelImage" data-control-tab="image">Motiv</button>
+          <button class="control-tab" id="tabEffects" type="button" role="tab" aria-selected="false" aria-controls="panelEffects" data-control-tab="effects">Effekte</button>
+          <button class="control-tab" id="tabFrame" type="button" role="tab" aria-selected="false" aria-controls="panelFrame" data-control-tab="frame">Frame</button>
+        </div>
+        <div class="control-panel active" id="panelImage" role="tabpanel" aria-labelledby="tabImage" data-control-panel="image">
+          <div class="logo-demo">
+            <svg id="ironooLogoArtwork" class="logo-artwork" xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" role="img" aria-label="Ironoo Logo">
+              <defs>
+                <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#f4fbff"/><stop offset=".34" stop-color="#83eaff"/>
+                  <stop offset=".58" stop-color="#2174ec"/><stop offset=".78" stop-color="#daf5ff"/>
+                  <stop offset="1" stop-color="#7895aa"/>
+                </linearGradient>
+                <filter id="logoGlow" x="-35%" y="-35%" width="170%" height="170%">
+                  <feGaussianBlur stdDeviation="7" result="blur"/>
+                  <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0.02 0 0 0 0 0.62 0 0 0 0 1 0 0 0 .72 0"/>
+                  <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+                </filter>
+              </defs>
+              <rect width="240" height="240" fill="#000000"/>
+              <g filter="url(#logoGlow)" fill="none" stroke="url(#glass)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M80 24h76a10 10 0 0 1 10 10v17a10 10 0 0 0 10 10h22v62"/>
+                <path d="M160 186H84a10 10 0 0 1-10-10v-17a10 10 0 0 0-10-10H42V87"/>
+                <path d="M42 87h49a10 10 0 0 1 10 10v17a10 10 0 0 0 10 10h27a10 10 0 0 1 10 10v21"/>
+                <path d="M198 123h-49a10 10 0 0 1-10-10V96a10 10 0 0 0-10-10h-27a10 10 0 0 1-10-10V55"/>
+              </g>
+              <text x="120" y="225" text-anchor="middle" fill="#eaf4fb" font-family="Arial, sans-serif" font-size="31" font-weight="600" letter-spacing="5">IRONOO</text>
+            </svg>
+            <div class="logo-demo-copy"><span class="eyebrow">STARTMOTIV</span><strong>Ironoo Logo</strong><small>Direkt als 64 × 64 LED-Matrix erleben.</small></div>
+            <button class="button secondary compact" id="btnLogoDemo" type="button">Demo laden <span aria-hidden="true">↗</span></button>
+          </div>
+          <label class="file-picker">
+            <span class="file-picker-icon" aria-hidden="true">↑</span>
+            <span><strong>Foto oder Bild auswählen</strong><small>Mediathek oder Dateien · automatisch quadratisch</small></span>
+            <input id="mediaInput" type="file" accept="image/*">
+          </label>
+          <div class="control-block preset-block">
+            <span class="control-label">Motive zum Antippen</span>
+            <div class="preset-carousel" id="presetCarousel" aria-label="Pixel-Art-Vorlagen">
+              <button class="preset-card" type="button" data-template="heart"><span class="preset-art heart-art" aria-hidden="true">♥</span><strong>Herz</strong></button>
+              <button class="preset-card" type="button" data-template="pacman"><span class="preset-art pacman-art" aria-hidden="true">◕</span><strong>Arcade</strong></button>
+              <button class="preset-card" type="button" data-template="rainbow"><span class="preset-art wave-art" aria-hidden="true">≋</span><strong>Welle</strong></button>
+              <button class="preset-card" type="button" data-template="smiley"><span class="preset-art smile-art" aria-hidden="true">☺</span><strong>Smiley</strong></button>
+              <button class="preset-card" type="button" data-template="fire"><span class="preset-art fire-art" aria-hidden="true">♨</span><strong>Flamme</strong></button>
+            </div>
+          </div>
+          <div id="cropControl" class="control-block crop-panel hidden">
+            <div class="range-heading"><label for="zoomSlider">Ausschnitt-Zoom</label><output id="zoomLabel" for="zoomSlider">100 %</output></div>
+            <input id="zoomSlider" type="range" min="100" max="300" step="5" value="100">
+            <div class="range-heading sub-range"><label for="cropX">Horizontal</label><output id="cropXLabel" for="cropX">0</output></div>
+            <input id="cropX" type="range" min="-100" max="100" value="0">
+            <div class="range-heading sub-range"><label for="cropY">Vertikal</label><output id="cropYLabel" for="cropY">0</output></div>
+            <input id="cropY" type="range" min="-100" max="100" value="0">
+            <p class="helper">Das Bild wird quadratisch beschnitten. Zoom und Position passen den Ausschnitt an.</p>
+          </div>
+          <div class="transform-row">
+            <button class="button secondary" id="btnRotate" type="button">↻ 90° drehen</button>
+            <button class="button secondary" id="btnFlip" type="button">⇋ Horizontal spiegeln</button>
+          </div>
+        </div>
+        <div class="control-panel" id="panelEffects" role="tabpanel" aria-labelledby="tabEffects" data-control-panel="effects" hidden>
+          <div class="control-block">
+            <span class="control-label">LED-Look</span>
+            <div class="filter-grid" aria-label="Bildfilter">
+              <button class="filter-button active" type="button" data-filter="orig"><span class="filter-preview original-preview" aria-hidden="true">◉</span><strong>Original</strong></button>
+              <button class="filter-button" type="button" data-filter="boost"><span class="filter-preview boost-preview" aria-hidden="true">✦</span><strong>Boost</strong></button>
+              <button class="filter-button" type="button" data-filter="bw"><span class="filter-preview mono-preview" aria-hidden="true">◐</span><strong>Mono</strong></button>
+            </div>
+          </div>
+          <div class="control-block">
+            <div class="range-heading"><label for="brightnessSlider">Helligkeit</label><output id="brightnessLabel" for="brightnessSlider">140 / 255</output></div>
+            <input id="brightnessSlider" type="range" min="10" max="255" value="140">
+          </div>
+          <div class="control-block">
+            <div class="range-heading"><label for="contrastSlider">Kontrast</label><output id="contrastLabel" for="contrastSlider">100 %</output></div>
+            <input id="contrastSlider" type="range" min="50" max="200" value="100">
+          </div>
+          <div class="control-block glow-control">
+            <div class="range-heading"><label for="glowSlider">Diffusor-Glow</label><output id="glowLabel" for="glowSlider">82 %</output></div>
+            <input id="glowSlider" type="range" min="0" max="100" value="82">
+          </div>
+        </div>
+        <div class="control-panel" id="panelFrame" role="tabpanel" aria-labelledby="tabFrame" data-control-panel="frame" hidden>
+          <div class="control-block">
+            <div class="range-heading"><label for="speedSlider">Frame-Geschwindigkeit</label><output id="speedLabel" for="speedSlider">200 ms</output></div>
+            <input id="speedSlider" type="range" min="40" max="1000" step="20" value="200">
+          </div>
+          <div class="action-grid">
+            <button class="button secondary" id="btnSaveGallery" type="button">In Galerie speichern</button>
+            <button class="button secondary" id="btnClearCanvas" type="button">Leeren</button>
+            <button class="button secondary" id="btnLedTest" type="button">LED-Test</button>
+            <button class="button secondary" id="btnDownloadPxf" type="button">PXF herunterladen</button>
+          </div>
+          <button class="button btn-primary upload-button" id="btnUploadFrame" type="button">An Bilderrahmen senden <span aria-hidden="true">→</span></button>
+          <p class="helper power-note">Stromschätzung: 20 mA je Farbkanal plus 180 mA Grundlast. Softwarelimit: 7,5 A; keine Messung und kein elektrischer Schutz.</p>
+        </div>
+      </section>
+
+      <section class="card gallery-card" aria-labelledby="galleryTitle">
+        <div class="card-heading gallery-heading">
+          <div><p class="eyebrow">SAMMLUNG</p><h2 id="galleryTitle">Deine Galerie <span class="gallery-count" id="galleryCount">0</span></h2></div>
+          <div class="gallery-actions">
+            <button class="button secondary compact" id="btnExportGal" type="button">Export</button>
+            <label class="button secondary compact import-button">Import<input id="importGalInput" type="file" accept=".json,application/json"></label>
+          </div>
+        </div>
+        <div class="gallery-grid" id="galleryGrid"><p class="empty-gallery">Deine gespeicherten Motive erscheinen hier.</p></div>
+      </section>
+    </main>
+    <footer>IRONOO FRAME STUDIO <span>64 × 64 <i>·</i> OFFLINE FIRST</span></footer>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
