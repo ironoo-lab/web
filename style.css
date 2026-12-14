@@ -48,7 +48,7 @@ button { color: inherit; -webkit-tap-highlight-color: transparent; }
   box-shadow: inset 0 1px rgba(255,255,255,.15), 0 0 20px rgba(0,216,255,.08);
   color: #b7e9f4;
 }
-.brand-mark svg { width: 29px; height: 29px; }
+.brand-mark img { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; }
 .brand-title { font-size: 12px; font-weight: 800; letter-spacing: .16em; }
 .brand-title span { margin-left: 9px; color: var(--muted); font-size: 9px; font-weight: 650; letter-spacing: .14em; }
 .status-badge {
@@ -224,7 +224,7 @@ main {
   overflow: hidden;
   background: #000;
   opacity: 1;
-  pointer-events: auto;
+  pointer-events: none;
   transition: opacity .58s ease;
 }
 .boot-overlay.booting-out { opacity: 0; pointer-events: none; }
@@ -305,7 +305,7 @@ main {
   border-radius: 11px;
   background: linear-gradient(110deg, rgba(255,255,255,.045), rgba(255,255,255,.012));
 }
-.logo-artwork { display: block; width: 58px; height: 58px; border: 1px solid rgba(206,225,238,.15); border-radius: 7px; background: #030507; }
+.logo-artwork { display: block; width: 58px; height: 58px; border: 1px solid rgba(206,225,238,.15); border-radius: 7px; background: #030507; object-fit: cover; }
 .logo-demo-copy { min-width: 0; }
 .logo-demo-copy .eyebrow { margin-bottom: 2px; font-size: 8px; }
 .logo-demo-copy strong, .logo-demo-copy small { display: block; }

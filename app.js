@@ -18,25 +18,6 @@
     control: "8d6f0003-4b6a-4f4e-9e2d-1a9f6b000001",
     status: "8d6f0004-4b6a-4f4e-9e2d-1a9f6b000001",
   };
-  // 64×64 1-Bit-Matrix aus dem Original-Logo, proportional auf die Matrix eingepasst.
-  const IRONOO_BOOT_BITMAP = [
-    "00000FFFFFF00000", "00000FFFFFF80000", "00001FFFFFF80000", "00001FFFFFF80000",
-    "00001FFFFFF80000", "00001FFFFFF80000", "00001FFFFFF80000", "00001FFFFFFC0000",
-    "000FFFFFFFFFF000", "001FFFFFFFFFF800", "001FFFF8001FFC00", "001FFFF8000FFC00",
-    "001FFFF8000FFC00", "001FFFF0000FFC00", "001FFFF8000FFC00", "001FFFF8000FFC00",
-    "000FFFFFE00FFC00", "0001FFFFF00FFC00", "0000000FF80FFC00", "0000000FF80FFC00",
-    "0000000FF80FFC00", "0000000FF80FFC00", "0003800FF80FFC00", "001FF00FD80FFC00",
-    "001FF80F180FF800", "001FF80E18000000", "001FF80C38000000", "001FF80C78000000",
-    "001FF80C78000000", "001FF80CF8000000", "001FF808F8000000", "001FF80FF8000000",
-    "001FF807FE3FC000", "001FF8001FFFF800", "001FF8000FFFF800", "001FF8000FFFFC00",
-    "001FF8000FFFFC00", "001FF8000FFFFC00", "001FF8000FFFFC00", "001FFC000FFFF800",
-    "000FFFFFFFFFF800", "00003FFFFFFC0000", "00001FFFFFF80000", "00001FFFFFF80000",
-    "00001FFFFFF80000", "00001FFFFFF80000", "00001FFFFFF80000", "00000FFFFFF80000",
-    "00000FFFFFF80000", "0000007FFFE00000", "0000000000000000", "0000000000000000",
-    "0000000000000000", "0000000000000000", "0000000000000000", "0000000000000000",
-    "33FE3FC7063FC3FC", "33BF3FE7867FE7DC", "33837067C660660C", "338770666660660C",
-    "33FE70667660660C", "339C70663E60660C", "338E3FE61E7FE7FC", "33871FC60E3FC3F8",
-  ];
   const BASE_CURRENT_MA = 180;
   const PIXEL_COUNT = CONFIG.width * CONFIG.height;
   const canvas = document.getElementById("pixelCanvas");
@@ -69,6 +50,7 @@
     animationFrame: 0,
     lastFrameTime: 0,
     sourceImage: null,
+    sourceImageBackground: "#ffffff",
     gallery: [],
     toastTimer: 0,
     imageUpdateFrame: 0,
@@ -176,7 +158,7 @@
       const tinyContext = tiny.getContext("2d", { willReadFrequently: true });
       tinyContext.imageSmoothingEnabled = true;
       tinyContext.imageSmoothingQuality = "high";
-      tinyContext.fillStyle = "#ffffff";
+      tinyContext.fillStyle = STATE.sourceImageBackground;
       tinyContext.fillRect(0, 0, CONFIG.width, CONFIG.height);
       tinyContext.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, CONFIG.width, CONFIG.height);
 
@@ -1006,8 +988,9 @@
     haptic();
   }));
 
-  function useSourceImage(image, message, vibrate) {
+  function useSourceImage(image, message, vibrate, background = "#ffffff") {
     STATE.sourceImage = image;
+    STATE.sourceImageBackground = background;
     $("zoomSlider").value = "100"; $("cropX").value = "0"; $("cropY").value = "0";
     ["zoomSlider", "cropX", "cropY"].forEach((id) => updateRangeFill($(id)));
     document.querySelectorAll("[data-template]").forEach((button) => button.classList.remove("active"));
@@ -1024,36 +1007,64 @@
     const overlay = $("bootOverlay");
     const bootCanvas = $("bootCanvas");
     const bootContext = bootCanvas.getContext("2d");
+    const logo = $("ironooLogoArtwork");
     overlay.classList.remove("hidden", "booting-out");
     bootContext.clearRect(0, 0, bootCanvas.width, bootCanvas.height);
-    bootContext.imageSmoothingEnabled = false;
+
+    if (!logo.complete || !logo.naturalWidth) {
+      if (logo.complete) {
+        overlay.classList.add("hidden");
+        STATE.bootComplete = true;
+        return;
+      }
+      logo.addEventListener("load", () => {
+        if (token === STATE.bootToken) runBootSequence();
+      }, { once: true });
+      logo.addEventListener("error", () => {
+        if (token !== STATE.bootToken) return;
+        overlay.classList.add("hidden");
+        STATE.bootComplete = true;
+      }, { once: true });
+      return;
+    }
+
+    bootContext.imageSmoothingEnabled = true;
+    bootContext.imageSmoothingQuality = "high";
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const revealDuration = reducedMotion ? 1 : 920;
-    const holdDuration = reducedMotion ? 180 : 1100;
+    const revealDuration = reducedMotion ? 180 : 1320;
+    const holdDuration = reducedMotion ? 120 : 520;
     const fadeDuration = reducedMotion ? 40 : 580;
     let startTime = 0;
-
-    const drawBitmap = (visibleRows) => {
-      bootContext.fillStyle = "#000000";
-      bootContext.fillRect(0, 0, CONFIG.width, CONFIG.height);
-      bootContext.fillStyle = "#FFFFFF";
-      for (let y = 0; y < visibleRows; y += 1) {
-        const row = IRONOO_BOOT_BITMAP[y];
-        for (let nibble = 0; nibble < row.length; nibble += 1) {
-          const value = parseInt(row[nibble], 16);
-          for (let bit = 0; bit < 4; bit += 1) {
-            if (value & (1 << (3 - bit))) bootContext.fillRect(nibble * 4 + bit, y, 1, 1);
-          }
-        }
-      }
-    };
 
     const drawFrame = (timestamp) => {
       if (token !== STATE.bootToken) return;
       if (!startTime) startTime = timestamp;
       const elapsed = timestamp - startTime;
-      const visibleRows = Math.min(CONFIG.height, Math.ceil((elapsed / revealDuration) * CONFIG.height));
-      drawBitmap(visibleRows);
+      const progress = Math.min(1, elapsed / revealDuration);
+      const eased = 1 - (1 - progress) ** 3;
+      const logoSize = 34 + 30 * eased;
+      bootContext.fillStyle = "#000000";
+      bootContext.fillRect(0, 0, CONFIG.width, CONFIG.height);
+      bootContext.globalAlpha = 0.25 + 0.75 * eased;
+      bootContext.drawImage(
+        logo,
+        (CONFIG.width - logoSize) / 2,
+        (CONFIG.height - logoSize) / 2,
+        logoSize,
+        logoSize,
+      );
+      bootContext.globalAlpha = 1;
+
+      if (progress > 0.08 && progress < 0.96) {
+        const scanY = 8 + ((progress - 0.08) / 0.88) * (CONFIG.height - 16);
+        const scan = bootContext.createLinearGradient(0, 0, CONFIG.width, 0);
+        scan.addColorStop(0, "rgba(0,216,255,0)");
+        scan.addColorStop(0.5, "rgba(132,238,255,.7)");
+        scan.addColorStop(1, "rgba(0,216,255,0)");
+        bootContext.fillStyle = scan;
+        bootContext.fillRect(0, scanY, CONFIG.width, 1);
+      }
+
       if (elapsed < revealDuration + holdDuration) {
         STATE.bootAnimationFrame = requestAnimationFrame(drawFrame);
         return;
@@ -1070,20 +1081,21 @@
   }
 
   function loadLogoDemo(showToast = true) {
-    const artwork = $("ironooLogoArtwork");
-    const source = new XMLSerializer().serializeToString(artwork);
-    const objectUrl = URL.createObjectURL(new Blob([source], { type: "image/svg+xml" }));
-    const image = new Image();
-    image.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      useSourceImage(image, showToast ? "Ironoo Logo als 64 × 64 LED-Motiv geladen." : "", true);
+    const image = $("ironooLogoArtwork");
+    const load = () => {
+      useSourceImage(image, showToast ? "Originales Ironoo-Logo als 64 × 64 LED-Motiv geladen." : "", true, "#000000");
     };
-    image.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
+    const fail = () => {
       console.error("Ironoo-Logo konnte nicht als Bild geladen werden.");
-      showMessage("Die Ironoo-Logo-Demo konnte nicht geladen werden.");
+      if (showToast) showMessage("Die Ironoo-Logo-Demo konnte nicht geladen werden.");
     };
-    image.src = objectUrl;
+    if (image.complete) {
+      if (image.naturalWidth) load();
+      else fail();
+      return;
+    }
+    image.addEventListener("load", load, { once: true });
+    image.addEventListener("error", fail, { once: true });
   }
 
   $("btnLogoDemo").addEventListener("click", () => loadLogoDemo());
