@@ -4,16 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#050505">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http: https: ws: wss:; worker-src 'self' blob:; manifest-src 'self'; form-action 'self'; frame-src 'none'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Ironoo">
   <title>IRONOO — 64 × 64 LED Frame</title>
-  <link rel="icon" type="image/png" href="assets/ironoo-logo.png">
-  <link rel="apple-touch-icon" href="assets/ironoo-logo.png">
+  <link rel="icon" type="image/svg+xml" href="assets/ironoo-app-icon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/ironoo-favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/ironoo-apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
   <link rel="preload" as="image" href="assets/ironoo-logo.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <div class="app-shell">
@@ -178,8 +181,8 @@
           </select>
           <a class="button compact secondary setup-link" id="setupPortalLink" href="http://192.168.4.1/" target="_blank" rel="noopener">Setup-Portal öffnen</a>
         </div>
-        <details class="error-help">
-          <summary>Status- und Fehlercodes</summary>
+        <details class="error-help" open>
+          <summary>Fehlercodes &amp; Hilfe</summary>
           <dl>
             <dt>E01 · Kein WLAN</dt><dd>Setup-Hotspot „Ironoo-Frame-Setup“ wählen, Portal öffnen und ein 2,4-GHz-WLAN einrichten.</dd>
             <dt>E02 · Kein Bild im Speicher</dt><dd>Ein Motiv senden oder eine Animation hochladen. Danach bleibt sie im Gerätespeicher erhalten.</dd>
@@ -272,9 +275,20 @@
 
       <section class="card system-settings-card" data-page="system" aria-labelledby="systemSettingsTitle">
         <div class="card-heading"><div><p class="eyebrow">APP-EINSTELLUNGEN</p><h2 id="systemSettingsTitle">System & Darstellung</h2></div></div>
-        <div class="setting-row"><span><strong>Helles Design</strong><small>Kontrastreiche Oberfläche für helle Umgebungen</small></span><button class="theme-switch" id="btnThemeToggle" type="button" role="switch" aria-checked="false" aria-label="Helles Design aktivieren"><i></i></button></div>
+        <div class="setting-row"><label for="themePreference"><strong>Farbschema</strong><small>Schwarz, Weiß oder Geräteeinstellung</small></label><select class="setting-select" id="themePreference" aria-label="Farbschema"><option value="dark">Schwarz</option><option value="light">Weiß</option><option value="system">System</option></select></div>
         <div class="setting-row install-row"><span><strong>Ironoo installieren</strong><small id="installHelp">Zum Home-Bildschirm hinzufügen für ein App-Erlebnis.</small></span><button class="button secondary" id="btnInstallApp" type="button" hidden>Installieren</button></div>
         <p class="app-info">IRONOO FRAME STUDIO <span>64 × 64 · OFFLINE-FIRST · PWA</span></p>
+      </section>
+
+      <section class="card system-security-card" data-page="system" aria-labelledby="securityTitle">
+        <div class="card-heading"><div><p class="eyebrow">SICHERHEIT &amp; DATENSCHUTZ</p><h2 id="securityTitle">Verbindung &amp; Daten</h2></div></div>
+        <div class="security-state" id="securityContextState" data-state="checking" role="status">Prüfe Browser-Verbindung …</div>
+        <p class="helper" id="securityContextHelp"></p>
+        <div class="security-facts">
+          <div><strong>Galerie</strong><small>Gespeicherte Motive bleiben lokal in diesem Browser.</small></div>
+          <div><strong>Externe Dienste</strong><small>Die Oberfläche lädt keine Analyse- oder Werbe-Skripte.</small></div>
+        </div>
+        <p class="security-warning"><strong>Wichtig:</strong> Die Verbindung zum Frame läuft derzeit ohne Anmeldung. Andere Geräte im selben WLAN können je nach Netzwerk auf die Frame-API zugreifen. Nutze ein vertrauenswürdiges WLAN; echte Geräte-Authentifizierung erfordert eine passende Firmware-Änderung.</p>
       </section>
 
       <section class="card gallery-card" data-page="gallery" aria-labelledby="galleryTitle">
@@ -314,6 +328,6 @@
       </div>
     </div>
   </dialog>
-  <script src="app.js"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

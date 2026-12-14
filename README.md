@@ -6,6 +6,7 @@ Die Website ist eine statische Anwendung ohne Build-Schritt:
 - `style.css` enthält Layout, mobile Varianten und Animationen.
 - `app.js` kapselt Editorzustand, PXF2-Daten, Galerie und Geräteverbindung.
 - `assets/ironoo-logo.png` ist die optimierte Laufzeitposition des Original-Logos.
+- Separate PNG-App-Icons ergänzen SVG-Fallbacks für iOS, Desktop und PWA.
 
 Die Originaldateien bleiben unter `../logo/`. Wenn das Logo aktualisiert wird,
 die ausgewählte PNG nach `assets/ironoo-logo.png` kopieren. Kopfzeile,
@@ -39,3 +40,16 @@ lokalen Simulator; ein echter Frame oder Funkhardware ist dafür nicht nötig.
 Ist Port 3000 bereits belegt, den Simulator mit
 `$env:PIXEL_FRAME_SIM_PORT=3001` starten und in der App
 `http://127.0.0.1:3001` eintragen.
+
+## Sicherheit und Datenschutz
+
+Die Website setzt eine Content-Security-Policy, lädt keine Drittanbieter-Skripte
+und begrenzt Galerie-Importe auf 10 MB, 100 Motive und maximal 120 Frames pro
+Animation. Galerie und Einstellungen verbleiben im Browser.
+
+Das ist kein vollständiger Schutz vor Angriffen: GitHub Pages kann keine
+benutzerdefinierten HTTP-Sicherheitsheader dieser Website setzen. Vor allem ist
+die Frame-API derzeit nicht authentifiziert und die HTTP-Verbindung zum Frame
+ist unverschlüsselt. Den Frame deshalb nur in einem vertrauenswürdigen WLAN
+verwenden. Echter Zugriffsschutz benötigt zusätzlich eine abgestimmte
+Authentifizierung und sichere Übertragung in der Firmware.

@@ -9,6 +9,8 @@
     defaultColor: "#000000",
     frameLimit: 120,
     powerLimitMa: 7500,
+    maxGalleryItems: 100,
+    maxGalleryImportBytes: 10 * 1024 * 1024,
     deviceKey: "ironoo-frame-device-url",
     api: { upload: "/api/upload", settings: "/api/settings", test: "/api/test" },
   };
@@ -424,9 +426,9 @@
         pixels.every((color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color));
     },
     isItem(item) {
-      return item && typeof item.name === "string" &&
+      return item && typeof item.name === "string" && item.name.length <= 80 &&
         (this.isFrame(item.pixels) || (Array.isArray(item.frames) && item.frames.length > 0 &&
-          item.frames.every((frame) => this.isFrame(frame))));
+          item.frames.length <= CONFIG.frameLimit && item.frames.every((frame) => this.isFrame(frame))));
     },
     normalizeFrame(frame) {
       if (frame.length === PIXEL_COUNT) return frame.slice();
@@ -1084,20 +1086,38 @@
     window.setTimeout(() => $("btnFindDevice").focus({ preventScroll: true }), 120);
   });
 
-  function setTheme(theme, persist = true) {
-    const light = theme === "light";
+  const systemThemeQuery = window.matchMedia("(prefers-color-scheme: light)");
+  function setTheme(preference, persist = true) {
+    if (!["dark", "light", "system"].includes(preference)) preference = "dark";
+    const light = preference === "light" || (preference === "system" && systemThemeQuery.matches);
     document.documentElement.dataset.theme = light ? "light" : "dark";
-    $("btnThemeToggle").setAttribute("aria-checked", String(light));
-    $("btnThemeToggle").setAttribute("aria-label", light ? "Dunkles Design aktivieren" : "Helles Design aktivieren");
+    $("themePreference").value = preference;
     document.querySelector('meta[name="theme-color"]').content = light ? "#f8fafc" : "#050505";
-    if (persist) localStorage.setItem(THEME_KEY, light ? "light" : "dark");
+    document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content = light ? "default" : "black-translucent";
+    if (persist) localStorage.setItem(THEME_KEY, preference);
   }
-  $("btnThemeToggle").addEventListener("click", () => {
-    const next = $("btnThemeToggle").getAttribute("aria-checked") === "true" ? "dark" : "light";
-    setTheme(next);
-    haptic(8);
-  });
-  setTheme(localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark", false);
+  $("themePreference").addEventListener("change", () => setTheme($("themePreference").value));
+  const onSystemThemeChange = () => {
+    if (localStorage.getItem(THEME_KEY) === "system") setTheme("system", false);
+  };
+  if (systemThemeQuery.addEventListener) systemThemeQuery.addEventListener("change", onSystemThemeChange);
+  else systemThemeQuery.addListener(onSystemThemeChange);
+  setTheme(localStorage.getItem(THEME_KEY) || "dark", false);
+
+  function updateSecurityInfo() {
+    const status = $("securityContextState");
+    const help = $("securityContextHelp");
+    const isHttps = location.protocol === "https:";
+    const isLocalPreview = window.isSecureContext && location.protocol === "http:";
+    status.dataset.state = isHttps ? "secure" : isLocalPreview ? "local" : "insecure";
+    status.textContent = isHttps ? "Website über HTTPS verschlüsselt" : isLocalPreview ? "Lokale Vorschau (localhost)" : "Website-Verbindung nicht verschlüsselt";
+    help.textContent = isHttps
+      ? "Die Verbindung zur Website ist verschlüsselt. Die lokale HTTP-Verbindung zum Bilderrahmen bleibt davon getrennt und ist nicht verschlüsselt."
+      : isLocalPreview
+        ? "localhost wird für Entwicklung als sicherer Kontext behandelt. Eine veröffentlichte Website sollte immer HTTPS verwenden."
+        : "Öffne die Website nur über HTTPS und sende keine vertraulichen Daten über eine unverschlüsselte Verbindung.";
+  }
+  updateSecurityInfo();
 
   let installPromptEvent = null;
   window.addEventListener("beforeinstallprompt", (event) => {
@@ -1969,9 +1989,14 @@
     const file = event.target.files && event.target.files[0];
     if (!file) return;
     try {
+      if (file.size > CONFIG.maxGalleryImportBytes) {
+        throw new Error("Die Galerie-Datei ist größer als 10 MB.");
+      }
       const parsed = JSON.parse(await file.text());
       const items = Array.isArray(parsed) ? parsed : parsed.items;
-      if (!Array.isArray(items) || !items.every((item) => GALLERY_MGR.isItem(item))) {
+      if (!Array.isArray(items) || items.length > CONFIG.maxGalleryItems ||
+          STATE.gallery.length + items.length > CONFIG.maxGalleryItems ||
+          !items.every((item) => GALLERY_MGR.isItem(item))) {
         throw new Error("Die Datei enthält keine unterstützten Pixel-Frame-Motive.");
       }
       STATE.gallery = items.map((item) => GALLERY_MGR.normalizeItem(item)).concat(STATE.gallery);
