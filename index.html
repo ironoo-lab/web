@@ -17,7 +17,9 @@
   <link rel="manifest" href="manifest.json">
   <link rel="preload" as="image" href="assets/ironoo-logo.png">
   <link rel="stylesheet" href="style.css?v=7">
-  <script defer src="app.js?v=7"></script>
+  <script defer src="vendor/jsQR.js"></script>
+  <script defer src="security-protocol.js?v=1"></script>
+  <script defer src="app.js?v=8"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -178,23 +180,26 @@
         <div class="pairing-row">
           <label class="device-address-label" for="pairingCode">Einmaliger Kopplungs-PIN</label>
           <input class="device-address pairing-code" id="pairingCode" type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" placeholder="4 Ziffern vom Display" aria-describedby="pairingHelp">
+          <button class="button secondary" id="btnScanPairQr" type="button">Geräte-QR scannen</button>
           <button class="button secondary" id="btnPairDevice" type="button">Gerät koppeln</button>
         </div>
-        <p class="helper" id="pairingHelp">Der PIN wird einmalig auf dem Display angezeigt und schützt auch den Setup-Hotspot. Nach dem Koppeln speichert dieser Browser den Zugriffsschlüssel lokal.</p>
+        <p class="helper" id="pairingHelp">QR-Code und PIN vom Display werden gemeinsam geprüft. Der Sitzungsschlüssel bleibt in diesem Browser; Befehle und Bilder werden Ende-zu-Ende verschlüsselt.</p>
         <div class="wifi-scan-row">
           <button class="button compact secondary" id="btnScanWifi" type="button">WLAN-Netze im Setup suchen</button>
           <select class="device-address" id="wifiNetworks" aria-label="Gefundene WLAN-Netze" hidden>
             <option value="">Gefundene Netze erscheinen hier</option>
           </select>
-          <a class="button compact secondary setup-link" id="setupPortalLink" href="http://192.168.4.1/" target="_blank" rel="noopener">Setup-Portal öffnen</a>
+          <input class="device-address" id="wifiSsid" type="text" maxlength="32" autocomplete="username" placeholder="WLAN-Name (SSID)">
+          <input class="device-address" id="wifiPassword" type="password" autocomplete="new-password" placeholder="WLAN-Passwort">
+          <button class="button compact secondary" id="btnProvisionWifi" type="button">WLAN verschlüsselt einrichten</button>
         </div>
         <details class="error-help" open>
           <summary>Fehlercodes &amp; Hilfe</summary>
           <dl>
-            <dt>E01 · Kein WLAN</dt><dd>Setup-Hotspot „Ironoo-Frame-Setup“ wählen, Portal öffnen und ein 2,4-GHz-WLAN einrichten.</dd>
+            <dt>E01 · Kein WLAN</dt><dd>Gerät mit QR-Code und PIN koppeln, Bluetooth verbinden und WLAN-Zugangsdaten verschlüsselt einrichten.</dd>
             <dt>E02 · Kein Bild im Speicher</dt><dd>Ein Motiv senden oder eine Animation hochladen. Danach bleibt sie im Gerätespeicher erhalten.</dd>
             <dt>E03 · Übertragungsfehler</dt><dd>Verbindung prüfen, Gerät und Browser ins gleiche WLAN bringen und erneut senden.</dd>
-            <dt>E04 · Gerät noch nicht gekoppelt</dt><dd>Den einmaligen 4-stelligen PIN vom Display im Kopplungsfeld eingeben. Danach ist die Steuerung an diesen Browser gebunden.</dd>
+            <dt>E04 · Gerät noch nicht gekoppelt</dt><dd>QR-Code und PIN vom Display scannen bzw. eingeben, um eine sichere Sitzung einzurichten.</dd>
           </dl>
           <p class="helper">„Automatisch finden“ prüft ironoo-frame.local und die Setup-Adresse. Falls dein Browser den Zugriff blockiert, im WLAN mit dem Rahmen bleiben und die Geräteadresse oben manuell öffnen.</p>
         </details>
@@ -333,6 +338,17 @@
       <div class="upload-dialog-actions">
         <button class="button secondary" id="btnCancelUpload" type="button">Abbrechen</button>
         <button class="button btn-primary" id="btnApplyUpload" type="button">Auf Arbeitsfläche übernehmen</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog class="upload-dialog" id="pairQrDialog" aria-labelledby="pairQrTitle">
+    <div class="upload-dialog-card">
+      <div class="card-heading"><div><p class="eyebrow">SICHERES PAIRING</p><h2 id="pairQrTitle">Geräte-QR scannen</h2></div></div>
+      <p class="helper upload-copy">Richte die Kamera auf den QR-Code des Bilderrahmens. Der Geräteschlüssel wird vor dem Pairing geprüft.</p>
+      <video class="pair-qr-video" id="pairQrVideo" playsinline muted></video>
+      <p class="helper" id="pairQrStatus" role="status" aria-live="polite">Kamera wird gestartet …</p>
+      <div class="upload-dialog-actions">
+        <button class="button secondary" id="btnCancelPairQr" type="button">Abbrechen</button>
       </div>
     </div>
   </dialog>

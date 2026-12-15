@@ -49,15 +49,22 @@ diesen lokalen App-Origin eingestellt werden.
 Die Website setzt eine Content-Security-Policy, lädt keine Drittanbieter-Skripte
 und begrenzt Galerie-Importe auf 10 MB, 100 Motive und maximal 120 Frames pro
 Animation. Galerie und Einstellungen verbleiben im Browser. Die Geräteverbindung
-verlangt den 4-stelligen PIN vom Display; der ESP32 stellt danach einen
-gerätespezifischen Token aus, den diese Browser-Origin lokal speichert.
+verlangt QR-Code und 4-stelligen PIN vom Display. Web Crypto und P-256-ECDH
+leiten richtungsgetrennte AES-256-GCM-Schlüssel ab; die Sitzungsschlüssel
+werden als nicht exportierbare CryptoKeys in IndexedDB des Browsers gespeichert.
+Bilder, Steuerbefehle und WLAN-Zugangsdaten werden als IRSC-Pakete übertragen.
+WLAN-Zugangsdaten sind ausschließlich über die verschlüsselte BLE-Verbindung
+zulässig. Der QR-Decoder ist lokal als `vendor/jsQR.js` eingebunden.
 
 Die Firmware gibt CORS nur für `https://ironoo-lab.github.io`, lokale
 Entwicklungsadressen und den Setup-Ursprung frei. Der Simulator erlaubt nur
 seinen eigenen lokalen Origin und den konfigurierten App-Origin; andere lokale
 Ports werden abgewiesen. Der Web-Pfad `/web/` gehört nicht zum Origin.
 GitHub Pages kann keine eigenen HTTP-Sicherheitsheader
-liefern. Außerdem bleibt die Verbindung zum ESP32 unverschlüsseltes HTTP; der
-Token ist daher kein Schutz vor einem Angreifer im selben WLAN, Gerätezugriff
-oder einer Kompromittierung des Website-Ursprungs. Verwende den Frame nur in
-einem vertrauenswürdigen WLAN.
+liefern. HTTP zum ESP32 bleibt zwar auf Transportebene unverschlüsselt, aber
+IRSC-Inhalte werden Ende-zu-Ende authentifiziert und verschlüsselt. Ein
+öffentlicher `GET /api/status` enthält nur Statusdaten; Klartext-Steuer-APIs
+werden abgewiesen. Die Firmware wurde noch nicht mit der Arduino-Toolchain
+gebaut oder auf Hardware geprüft. Sitzungsschlüssel liegen derzeit in NVS;
+ESP32-Secure-Boot, Flash- und NVS-Verschlüsselung bleiben notwendige
+Produktionsmaßnahmen.

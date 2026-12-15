@@ -1,0 +1,9 @@
+{
+  "name": "ironoo-frame-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Self-hosted QR decoding for secure frame pairing",
+  "dependencies": {
+    "jsqr": "1.4.0"
+  }
+}

@@ -12,7 +12,6 @@
     maxGalleryItems: 100,
     maxGalleryImportBytes: 10 * 1024 * 1024,
     deviceKey: "ironoo-frame-device-url",
-    api: { upload: "/api/upload", settings: "/api/settings", test: "/api/test" },
   };
   const BLE_CONFIG = {
     service: "8d6f0001-4b6a-4f4e-9e2d-1a9f6b000001",
@@ -534,10 +533,105 @@
     },
   };
 
-  // Kommuniziert über lokales WLAN oder Web Bluetooth mit dem Bilderrahmen.
+  const SECURE_STORE = {
+    db: null,
+    async open() {
+      if (this.db) return this.db;
+      this.db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("ironoo-secure-sessions", 1);
+        request.onupgradeneeded = () => request.result.createObjectStore("sessions", { keyPath: "address" });
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Sicherer Browserspeicher konnte nicht geöffnet werden."));
+      });
+      return this.db;
+    },
+    async get(address) {
+      const db = await this.open();
+      return new Promise((resolve, reject) => {
+        const request = db.transaction("sessions", "readonly").objectStore("sessions").get(address);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error || new Error("Geräteschlüssel konnte nicht gelesen werden."));
+      });
+    },
+    async put(session) {
+      const db = await this.open();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction("sessions", "readwrite");
+        transaction.objectStore("sessions").put(session);
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error || new Error("Geräteschlüssel konnte nicht gespeichert werden."));
+        transaction.onabort = () => reject(transaction.error || new Error("Speichern des Geräteschlüssels wurde abgebrochen."));
+      });
+    },
+    async nextCounter(address) {
+      const db = await this.open();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction("sessions", "readwrite");
+        const store = transaction.objectStore("sessions");
+        const request = store.get(address);
+        let next;
+        request.onsuccess = () => {
+          if (!request.result) {
+            transaction.abort();
+            reject(new Error("Kein verschlüsselter Geräteschlüssel gespeichert."));
+            return;
+          }
+          next = BigInt(request.result.sendCounter || "0") + 1n;
+          if (next > 0xffffffffffffffffn) {
+            transaction.abort();
+            reject(new Error("IRSC-Counter ist ausgeschöpft. Gerät erneut koppeln."));
+            return;
+          }
+          request.result.sendCounter = String(next);
+          store.put(request.result);
+        };
+        transaction.oncomplete = () => resolve(next);
+        transaction.onerror = () => reject(transaction.error || new Error("IRSC-Counter konnte nicht gespeichert werden."));
+        transaction.onabort = () => reject(transaction.error || new Error("IRSC-Counter-Transaktion wurde abgebrochen."));
+      });
+    },
+    async setResponseCounter(address, counter) {
+      const db = await this.open();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction("sessions", "readwrite");
+        const store = transaction.objectStore("sessions");
+        const request = store.get(address);
+        request.onsuccess = () => {
+          if (!request.result) {
+            transaction.abort();
+            reject(new Error("Verschlüsselter Geräteschlüssel ist nicht mehr verfügbar."));
+            return;
+          }
+          request.result.responseCounter = String(counter);
+          store.put(request.result);
+        };
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error || new Error("IRSC-Antwort-Counter konnte nicht gespeichert werden."));
+        transaction.onabort = () => reject(transaction.error || new Error("IRSC-Antwort-Counter-Transaktion wurde abgebrochen."));
+      });
+    },
+  };
+
+  const SECURE_ERROR_HELP = {
+    SEC_ERR_01: "Pairing fehlgeschlagen. QR-Code und PIN erneut prüfen.",
+    SEC_ERR_02: "Die sichere Sitzung ist ungültig. Gerät neu koppeln.",
+    SEC_ERR_03: "Sicheres Paket ungültig. App und Firmware-Version prüfen.",
+    SEC_ERR_04: "Wiederholung erkannt. Verbindung neu aufbauen.",
+    SEC_ERR_05: "Nicht genug Gerätespeicher. Animation verkleinern.",
+    SEC_ERR_06: "Authentifizierung fehlgeschlagen. Sitzung und Verbindung prüfen.",
+    SEC_ERR_07: "Bildformat oder Frame-Anzahl ist ungültig. Motiv erneut exportieren.",
+    SEC_ERR_08: "Sicheres Speichern fehlgeschlagen. Das alte Bild bleibt erhalten.",
+    SEC_ERR_09: "Pairing abgelaufen oder gesperrt. Gerät neu starten und erneut koppeln.",
+    SEC_ERR_10: "Sicherer Gerätespeicher ist nicht verfügbar.",
+  };
+
+  // Kommuniziert ausschließlich mit IRSC-Paketen; die Browser-CryptoKeys bleiben nicht exportierbar.
   const FRAME_API = {
     base: "",
     discoveryId: 0,
+    session: null,
+    pairingIdentity: null,
+    secureQueue: Promise.resolve(),
     bleDevice: null,
     bleUpload: null,
     bleControl: null,
@@ -551,12 +645,6 @@
       if (!["http:", "https:"].includes(url.protocol)) throw new Error("Bitte eine HTTP- oder HTTPS-Geräteadresse eingeben.");
       return url.origin;
     },
-    tokenKey(address) {
-      return `${CONFIG.deviceKey}.token.${this.normalizeAddress(address)}`;
-    },
-    authToken(address) {
-      return localStorage.getItem(this.tokenKey(address)) || "";
-    },
     deviceUrl() {
       return this.base || $("deviceAddress").value.trim().replace(/\/+$/, "");
     },
@@ -568,73 +656,195 @@
       const controller = new AbortController();
       const timer = window.setTimeout(() => controller.abort(), timeoutMs);
       try {
-        const headers = { ...(requestOptions.headers || {}) };
-        const token = this.authToken(new URL(url).origin);
-        if (token) headers.Authorization = `Bearer ${token}`;
-        return await fetch(url, { ...requestOptions, headers, signal: controller.signal });
+        return await fetch(url, { ...requestOptions, cache: "no-store", signal: controller.signal });
       } finally {
         window.clearTimeout(timer);
       }
     },
+    async parseResponseError(response) {
+      const detail = (await response.text()).trim();
+      try {
+        const parsed = JSON.parse(detail);
+        return parsed.error || parsed.message || detail;
+      } catch {
+        return detail;
+      }
+    },
+    async loadSession(address) {
+      this.session = await SECURE_STORE.get(address);
+      return this.session;
+    },
     async connect(base = $("deviceAddress").value, discoveryId = null) {
       const normalized = this.normalizeAddress(base);
-      const response = await this.probe(`${normalized}/api/settings`, { cache: "no-store" });
-      if (response.status === 401) {
-        const error = new Error("Gerät noch nicht gekoppelt. PIN vom Display eingeben und „Gerät koppeln“ wählen.");
-        error.status = 401;
-        throw error;
-      }
+      const response = await this.probe(`${normalized}/api/status`);
       if (!response.ok) throw new Error(`Gerät antwortet mit HTTP ${response.status}.`);
       if (!(response.headers.get("content-type") || "").includes("application/json")) {
         throw new Error("Unter dieser Adresse wurde kein Ironoo-Frame gefunden.");
       }
-      const status = await response.json();
+      let status = await response.json();
       if (discoveryId !== null && discoveryId !== this.discoveryId) return status;
       this.base = normalized;
       localStorage.setItem(CONFIG.deviceKey, normalized);
       $("deviceAddress").value = normalized;
-      STATE.deviceErrorCode = status.errorCode || "";
+      await this.loadSession(normalized);
+      if (status.paired && !this.session) {
+        const error = new Error("Gerät ist bereits an einen anderen Browserspeicher gebunden. Ohne den ursprünglichen Schlüssel ist ein Werksreset nötig.");
+        error.status = 401;
+        throw error;
+      }
+      if (status.paired) status = await this.sendSecure(2, { command: "status" });
+      STATE.deviceErrorCode = status.errorCode || (status.paired ? "" : "E04");
       if (Number.isFinite(Number(status.brightness))) {
         $("hubBrightness").value = String(status.brightness);
         updateHubBrightnessLabel();
       }
-      if (typeof status.displayOn === "boolean") {
-        STATE.powerOn = status.displayOn;
-      } else if (status.hardware && typeof status.hardware.sleepMode === "string") {
-        STATE.powerOn = status.hardware.sleepMode === "NONE";
-      }
+      if (typeof status.displayOn === "boolean") STATE.powerOn = status.displayOn;
       $("deviceState").textContent = status.errorCode
-        ? `${status.errorCode} · ${status.errorCode === "E01" ? "WLAN einrichten" : status.errorCode === "E02" ? "Noch kein Bild gespeichert" : status.errorCode === "E04" ? "Gerät koppeln" : "Übertragung prüfen"}`
-        : "WLAN verbunden";
+        ? `${status.errorCode} · ${status.errorCode === "E01" ? "WLAN einrichten" : status.errorCode === "E02" ? "Noch kein Bild gespeichert" : status.errorCode === "E04" ? "QR und PIN koppeln" : "Übertragung prüfen"}`
+        : status.paired ? "WLAN verbunden · Ende-zu-Ende-verschlüsselt" : "Gerät bereit · QR und PIN koppeln";
       this.setConnectionState(true);
       return status;
+    },
+    parsePairingQr(value) {
+      const parts = value.split("|");
+      if (parts.length !== 4 || parts[0] !== "IR1" || !/^[0-9A-Fa-f:.-]{6,32}$/.test(parts[1])) {
+        throw new Error("QR-Code gehört nicht zu einem Ironoo-Gerät.");
+      }
+      const publicKey = IRSC_PROTOCOL.decodeBase64Url(parts[2]);
+      const pairingSecret = IRSC_PROTOCOL.decodeBase64Url(parts[3]);
+      if (publicKey.length !== 65 || publicKey[0] !== 4 || pairingSecret.length !== 32) {
+        throw new Error("QR-Code enthält keine gültige Geräteidentität.");
+      }
+      return { deviceId: parts[1], publicKey, pairingSecret };
+    },
+    async scanDeviceQr() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error("Kamerazugriff erfordert HTTPS und einen Browser mit Kamera-API.");
+      }
+      if (!window.jsQR) throw new Error("Der lokale QR-Decoder konnte nicht geladen werden.");
+      const dialog = $("pairQrDialog");
+      const video = $("pairQrVideo");
+      const status = $("pairQrStatus");
+      const cancel = $("btnCancelPairQr");
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      let stream;
+      let animationFrame = 0;
+      dialog.showModal();
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false,
+        });
+        video.srcObject = stream;
+        await video.play();
+        return await new Promise((resolve, reject) => {
+          const stop = (error, identity) => {
+            cancel.removeEventListener("click", onCancel);
+            window.cancelAnimationFrame(animationFrame);
+            if (stream) stream.getTracks().forEach((track) => track.stop());
+            video.srcObject = null;
+            if (dialog.open) dialog.close();
+            if (error) reject(error);
+            else resolve(identity);
+          };
+          const onCancel = () => stop(new Error("QR-Scan abgebrochen."));
+          const scan = () => {
+            if (!dialog.open) {
+              stop(new Error("QR-Scan abgebrochen."));
+              return;
+            }
+            if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+              canvas.width = video.videoWidth;
+              canvas.height = video.videoHeight;
+              context.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+              const result = window.jsQR(pixels.data, pixels.width, pixels.height, {
+                inversionAttempts: "attemptBoth",
+              });
+              if (result) {
+                try {
+                  stop(null, this.parsePairingQr(result.data));
+                } catch (error) {
+                  status.textContent = error.message;
+                }
+                return;
+              }
+            }
+            animationFrame = window.requestAnimationFrame(scan);
+          };
+          cancel.addEventListener("click", onCancel, { once: true });
+          scan();
+        });
+      } catch (error) {
+        if (stream) stream.getTracks().forEach((track) => track.stop());
+        if (dialog.open) dialog.close();
+        throw error;
+      }
     },
     async pair() {
       const code = $("pairingCode").value.trim();
       if (!/^\d{4}$/.test(code)) throw new Error("Der Kopplungs-PIN muss genau 4 Ziffern haben.");
       const normalized = this.normalizeAddress($("deviceAddress").value);
+      this.base = normalized;
+      this.pairingIdentity = this.pairingIdentity || await this.scanDeviceQr();
+      const identity = this.pairingIdentity;
+      const keyPair = await crypto.subtle.generateKey(
+        { name: "ECDH", namedCurve: "P-256" },
+        true,
+        ["deriveBits"],
+      );
+      const clientPublicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+      const devicePublicKey = identity.publicKey;
+      const transcript = new TextEncoder().encode(
+        `IRSC-v1|${identity.deviceId}|${IRSC_PROTOCOL.encodeBase64Url(clientPublicKey)}|${IRSC_PROTOCOL.encodeBase64Url(devicePublicKey)}`,
+      );
+      const keys = await IRSC_PROTOCOL.deriveSession(
+        keyPair.privateKey,
+        devicePublicKey,
+        identity.pairingSecret,
+        transcript,
+      );
+      const packet = await IRSC_PROTOCOL.encode({
+        key: keys.clientToDevice,
+        noncePrefix: keys.clientNoncePrefix,
+        type: 2,
+        counter: 1n,
+        payload: new TextEncoder().encode(JSON.stringify({ command: "pair", pin: code })),
+      });
       const response = await this.probe(`${normalized}/api/pair`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin: code }),
-        cache: "no-store",
+        body: JSON.stringify({
+          deviceId: identity.deviceId,
+          clientPublicKey: IRSC_PROTOCOL.encodeBase64Url(clientPublicKey),
+          packet: IRSC_PROTOCOL.encodeBase64Url(packet),
+        }),
         timeoutMs: 10000,
       });
-      if (!response.ok) {
-        let detail = (await response.text()).trim();
-        try {
-          const parsed = JSON.parse(detail);
-          detail = parsed.error || parsed.message || detail;
-        } catch {
-          // Keep the original server response when it is not JSON.
-        }
-        throw new Error(detail || `Kopplung fehlgeschlagen (HTTP ${response.status}).`);
-      }
-      const result = await response.json();
-      if (typeof result.token !== "string" || !/^[a-f0-9]{32}$/.test(result.token)) {
-        throw new Error("Das Gerät hat keinen gültigen Zugriffsschlüssel zurückgegeben.");
-      }
-      localStorage.setItem(this.tokenKey(normalized), result.token);
+      if (!response.ok) throw new Error(await this.parseResponseError(response) || `Kopplung fehlgeschlagen (HTTP ${response.status}).`);
+      const encryptedReply = IRSC_PROTOCOL.decodeBase64Url((await response.json()).packet || "");
+      const reply = await IRSC_PROTOCOL.decode({
+        packet: encryptedReply,
+        key: keys.deviceToClient,
+        noncePrefix: keys.deviceNoncePrefix,
+        lastCounter: 0n,
+      });
+      const pairingResult = JSON.parse(new TextDecoder().decode(reply.payload));
+      if (pairingResult.error) throw new Error(SECURE_ERROR_HELP[pairingResult.error] || pairingResult.error);
+      if (reply.type !== 4 || pairingResult.paired !== true) throw new Error("Gerät hat das sichere Pairing nicht bestätigt.");
+      await SECURE_STORE.put({
+        address: normalized,
+        clientToDevice: keys.clientToDevice,
+        deviceToClient: keys.deviceToClient,
+        clientNoncePrefix: keys.clientNoncePrefix,
+        deviceNoncePrefix: keys.deviceNoncePrefix,
+        sendCounter: "1",
+        responseCounter: String(reply.counter),
+      });
+      this.session = await SECURE_STORE.get(normalized);
+      identity.pairingSecret.fill(0);
+      this.pairingIdentity = null;
       $("deviceAddress").value = normalized;
       $("pairingCode").value = "";
       await this.connect(normalized);
@@ -659,8 +869,9 @@
         ? $("deviceState").textContent
         : "Verbinde dich mit deinem Rahmen, um ihn hier zu steuern.";
       const powerButton = $("btnHubPower");
-      powerButton.disabled = !online || !this.base;
-      $("hubBrightness").disabled = !online || !this.base;
+      const secureReady = Boolean(this.session);
+      powerButton.disabled = !online || !this.base || !secureReady;
+      $("hubBrightness").disabled = !online || !this.base || !secureReady;
       powerButton.setAttribute("aria-pressed", String(STATE.powerOn));
       powerButton.querySelector("span").textContent = STATE.powerOn ? "Ausschalten" : "Einschalten";
     },
@@ -682,120 +893,144 @@
         try {
           await this.connect(candidate, discoveryId);
           if (discoveryId !== this.discoveryId) return false;
-          $("deviceState").textContent = candidate.includes("192.168.4.1")
-            ? "Setup-Hotspot erreichbar"
-            : "WLAN verbunden";
           return true;
         } catch (error) {
           if (discoveryId !== this.discoveryId) return false;
           if (error.status === 401) pairingNeeded = true;
-          // A failed candidate is expected while looking for an offline device.
         }
       }
       if (discoveryId !== this.discoveryId) return false;
       this.setConnectionState(false);
       $("deviceState").textContent = pairingNeeded
-        ? "Gerät gefunden · PIN vom Display eingeben und koppeln"
+        ? "Gerät gefunden · QR und PIN prüfen"
         : "Nicht gefunden · WLAN oder Bluetooth verbinden";
       $("hubDeviceLed").classList.remove("searching");
       return false;
     },
-    async post(path, body, contentType) {
-      let response;
-      try {
-        response = await fetch(this.endpoint(path), {
-          method: "POST",
-            headers: {
-              ...(contentType ? { "Content-Type": contentType } : {}),
-              ...(this.authToken(this.base || $("deviceAddress").value)
-                ? { Authorization: `Bearer ${this.authToken(this.base || $("deviceAddress").value)}` }
-                : {}),
-            },
-          body,
-        });
-      } catch (error) {
-        throw new Error(`Keine Verbindung zum Bilderrahmen: ${error.message}`);
+    async exchangeBle(packet, messageType) {
+      if (!this.bleUpload || !this.bleControl || !this.bleStatus) {
+        throw new Error("Bluetooth ist nicht sicher verbunden.");
       }
-      if (!response.ok) {
-        let detail = (await response.text()).trim();
-        try {
-          const parsed = JSON.parse(detail);
-          detail = parsed.error || parsed.message || detail;
-        } catch {
-          // Keep the original server response when it is not JSON.
+      let abortResponseWait;
+      const responsePromise = new Promise((resolve, reject) => {
+        const cleanup = () => {
+          window.clearTimeout(timeout);
+          this.bleStatus.removeEventListener("characteristicvaluechanged", onStatus);
+        };
+        const timeout = window.setTimeout(() => {
+          cleanup();
+          reject(new Error("Keine IRSC-Bestätigung vom Bilderrahmen erhalten."));
+        }, messageType === 3 ? 30000 : 15000);
+        const onStatus = (event) => {
+          cleanup();
+          const value = event.target.value;
+          resolve(new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice());
+        };
+        abortResponseWait = () => {
+          cleanup();
+          reject(new Error("Bluetooth-Übertragung fehlgeschlagen."));
+        };
+        this.bleStatus.addEventListener("characteristicvaluechanged", onStatus);
+      });
+      try {
+        if (messageType === 1) {
+          for (let offset = 0; offset < packet.length; offset += 180) {
+            await this.bleUpload.writeValue(packet.slice(offset, offset + 180));
+          }
+        } else {
+          await this.bleControl.writeValue(packet);
         }
-        const error = new Error(
-          detail
-            ? `HTTP ${response.status}: ${detail}`
-            : `Bilderrahmen antwortet mit HTTP ${response.status}.`,
-        );
-        error.status = response.status;
+      } catch (error) {
+        abortResponseWait();
+        await responsePromise.catch(() => {});
         throw error;
       }
-      return response;
+      return responsePromise;
+    },
+    async sendSecure(type, value) {
+      const operation = this.secureQueue.then(() => this.performSecure(type, value));
+      this.secureQueue = operation.catch(() => {});
+      return operation;
+    },
+    async performSecure(type, value) {
+      const address = this.base || this.normalizeAddress($("deviceAddress").value);
+      const session = await SECURE_STORE.get(address);
+      if (!session) throw new Error("Dieses Gerät ist in diesem Browser noch nicht sicher gekoppelt.");
+      this.session = session;
+      const counter = await SECURE_STORE.nextCounter(address);
+      const payload = value instanceof Uint8Array ? value : new TextEncoder().encode(JSON.stringify(value));
+      const packet = await IRSC_PROTOCOL.encode({
+        key: session.clientToDevice,
+        noncePrefix: session.clientNoncePrefix,
+        type,
+        counter,
+        payload,
+      });
+      let encryptedReply;
+      if (this.bleUpload && this.bleControl) {
+        encryptedReply = await this.exchangeBle(packet, type);
+      } else {
+        let response;
+        try {
+          response = await this.probe(`${address}/api/secure`, {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: packet,
+            timeoutMs: 30000,
+          });
+        } catch (error) {
+          throw new Error(`Keine Verbindung zum Bilderrahmen: ${error.message}`);
+        }
+        if (!response.ok) throw new Error(await this.parseResponseError(response) || `Gerät antwortet mit HTTP ${response.status}.`);
+        encryptedReply = new Uint8Array(await response.arrayBuffer());
+      }
+      const latestSession = await SECURE_STORE.get(address);
+      const reply = await IRSC_PROTOCOL.decode({
+        packet: encryptedReply,
+        key: latestSession.deviceToClient,
+        noncePrefix: latestSession.deviceNoncePrefix,
+        lastCounter: BigInt(latestSession.responseCounter || "0"),
+      });
+      await SECURE_STORE.setResponseCounter(address, reply.counter);
+      const result = JSON.parse(new TextDecoder().decode(reply.payload));
+      if (result.error) {
+        const error = new Error(SECURE_ERROR_HELP[result.error] || "Sichere Geräteanfrage fehlgeschlagen.");
+        error.code = result.error;
+        throw error;
+      }
+      return result;
     },
     async setPower(enabled) {
-      if (!this.base) throw new Error("Verbinde den Bilderrahmen zuerst über WLAN, um ihn zu schalten.");
-      const response = await this.probe(`${this.base}/api/display?on=${enabled ? "1" : "0"}`, { cache: "no-store" });
-      if (!response.ok) throw new Error(`Ein/Aus-Befehl fehlgeschlagen (HTTP ${response.status}).`);
-      const result = await response.json();
+      if (!this.base || !this.session) throw new Error("Kopple den Bilderrahmen zuerst sicher mit QR und PIN.");
+      const result = await this.sendSecure(2, { command: "display", on: enabled });
       STATE.powerOn = result.displayOn === true;
       this.setConnectionState(true);
       showMessage(enabled ? "Bilderrahmen eingeschaltet." : "Bilderrahmen in den Ruhemodus versetzt.", true);
     },
     async setBrightness(value) {
-      if (!this.base) throw new Error("Verbinde den Bilderrahmen zuerst über WLAN.");
-      const response = await this.probe(`${this.base}/api/settings?b=${encodeURIComponent(value)}`, { cache: "no-store" });
-      if (!response.ok) throw new Error(`Helligkeit konnte nicht gesetzt werden (HTTP ${response.status}).`);
-      await response.json();
+      if (!this.base || !this.session) throw new Error("Kopple den Bilderrahmen zuerst sicher mit QR und PIN.");
+      await this.sendSecure(2, { command: "settings", settings: { brightness: Number(value) } });
     },
     async upload(frames = STATE.frames) {
-      $("transferStatus").textContent = "PXF2 wird für die Übertragung vorbereitet …";
+      $("transferStatus").textContent = "PXF2 wird verschlüsselt …";
       $("transferStatus").dataset.state = "sending";
-      if (this.bleUpload && this.bleControl) {
-        const bytes = new Uint8Array(await PXF_PROTOCOL.encode(frames).arrayBuffer());
-        const sendChunks = async (chunkSize) => {
-          for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-            await this.bleUpload.writeValue(bytes.slice(offset, offset + chunkSize));
-          }
-        };
-        try {
-          await sendChunks(180);
-        } catch (error) {
-          try {
-            await this.bleControl.writeValue(new TextEncoder().encode("ABORT"));
-            await sendChunks(20);
-          } catch {
-            throw error;
-          }
-        }
-        await this.bleControl.writeValue(new TextEncoder().encode("COMMIT"));
-        const status = new TextDecoder().decode(await this.bleStatus.readValue());
-        if (status !== "SAVED") throw new Error(`Bluetooth-Übertragung fehlgeschlagen (${status || "keine Bestätigung"}).`);
-        STATE.deviceErrorCode = "";
-        $("transferStatus").textContent = "Aktiv · Motiv wurde per Bluetooth gespeichert.";
-        $("transferStatus").dataset.state = "success";
-        this.setConnectionState(true);
-        showMessage("Motiv per Bluetooth an den Bilderrahmen gesendet.", true);
-        return;
-      }
-      const settings = {
-        brightness: Number($("hubBrightness").value),
-        delay: Number($("speedSlider").value),
-        frameCount: frames.length,
-      };
-      await this.post(CONFIG.api.settings, JSON.stringify(settings), "application/json");
+      await this.sendSecure(2, {
+        command: "settings",
+        settings: {
+          brightness: Number($("hubBrightness").value),
+          delay: Number($("speedSlider").value),
+        },
+      });
+      await this.sendSecure(1, new Uint8Array(await PXF_PROTOCOL.encode(frames).arrayBuffer()));
       STATE.deviceErrorCode = "";
-      this.setConnectionState(true);
-      await this.post(CONFIG.api.upload, PXF_PROTOCOL.encode(frames), "application/octet-stream");
-      this.setConnectionState(true);
-      $("transferStatus").textContent = "Aktiv · Motiv wurde auf dem Bilderrahmen gespeichert.";
+      $("transferStatus").textContent = "Aktiv · verschlüsseltes Motiv gespeichert.";
       $("transferStatus").dataset.state = "success";
-      showMessage("Auf Bilderrahmen gespeichert!", true);
+      this.setConnectionState(true);
+      showMessage("Motiv Ende-zu-Ende-verschlüsselt gespeichert.", true);
     },
     async test() {
-      await this.post(CONFIG.api.test, JSON.stringify({ duration: 750 }), "application/json");
-      showMessage("LED-Test an den Bilderrahmen gesendet.", true);
+      await this.sendSecure(2, { command: "test" });
+      showMessage("Verschlüsselter LED-Test an den Bilderrahmen gesendet.", true);
     },
     async scanWifi() {
       const candidates = [...new Set([
@@ -808,7 +1043,7 @@
         const base = this.normalizeAddress(candidate);
         for (const endpoint of ["/wifi-scan", "/api/wifi-scan"]) {
           try {
-            const response = await this.probe(`${base}${endpoint}`, { cache: "no-store" });
+            const response = await this.probe(`${base}${endpoint}`);
             if (!response.ok) throw new Error(`WLAN-Suche antwortet mit HTTP ${response.status}.`);
             const data = await response.json();
             if (data.error) throw new Error(data.error);
@@ -827,10 +1062,19 @@
       }
       throw lastError || new Error("Kein erreichbares Setup-Portal gefunden.");
     },
+    async provisionWifi(ssid, password) {
+      if (!ssid || ssid.length > 32 || password.length > 63 ||
+          (password.length > 0 && password.length < 8)) {
+        throw new Error("SSID oder WLAN-Passwort hat eine ungültige Länge.");
+      }
+      if (!this.bleUpload) throw new Error("Bluetooth zuerst über „Bluetooth“ verbinden, damit WLAN-Zugangsdaten nur über BLE übertragen werden.");
+      await this.sendSecure(3, { command: "wifi", ssid, password });
+      $("wifiPassword").value = "";
+    },
     async connectBluetooth() {
-      if (!navigator.bluetooth) throw new Error("Web Bluetooth ist in diesem Browser nicht verfügbar. Nutze WLAN oder Chrome auf Android/Desktop.");
-      const token = this.authToken($("deviceAddress").value);
-      if (!token) throw new Error("Bluetooth ist erst nach der WLAN-Kopplung mit dem PIN verfügbar.");
+      if (!navigator.bluetooth) throw new Error("Web Bluetooth ist in diesem Browser nicht verfügbar. Nutze einen unterstützten Browser auf HTTPS.");
+      if (!this.session) await this.loadSession(this.normalizeAddress($("deviceAddress").value));
+      if (!this.session) throw new Error("Bluetooth ist erst nach QR- und PIN-Pairing verfügbar.");
       const device = await navigator.bluetooth.requestDevice({
         filters: [{ namePrefix: "Ironoo" }],
         optionalServices: [BLE_CONFIG.service],
@@ -843,32 +1087,12 @@
         $("deviceState").textContent = "Bluetooth getrennt";
         this.setConnectionState(false);
       }, { once: true });
-      const service = await server.getPrimaryService(BLE_CONFIG.service);
-      this.bleUpload = await service.getCharacteristic(BLE_CONFIG.upload);
-      this.bleControl = await service.getCharacteristic(BLE_CONFIG.control);
-      this.bleStatus = await service.getCharacteristic(BLE_CONFIG.status);
-      const statusCharacteristic = this.bleStatus;
       try {
-        await statusCharacteristic.startNotifications();
-        const authResult = new Promise((resolve, reject) => {
-          const timeout = window.setTimeout(() => {
-            statusCharacteristic.removeEventListener("characteristicvaluechanged", onStatus);
-            reject(new Error("Bluetooth-Kopplung wurde nicht bestätigt."));
-          }, 3000);
-          const onStatus = (event) => {
-            const value = new TextDecoder().decode(event.target.value);
-            if (value !== "AUTHORIZED" && value !== "AUTH_FAILED") return;
-            window.clearTimeout(timeout);
-            statusCharacteristic.removeEventListener("characteristicvaluechanged", onStatus);
-            resolve(value);
-          };
-          statusCharacteristic.addEventListener("characteristicvaluechanged", onStatus);
-        });
-        const [, status] = await Promise.all([
-          this.bleControl.writeValue(new TextEncoder().encode(`AUTH:${token}`)),
-          authResult,
-        ]);
-        if (status !== "AUTHORIZED") throw new Error("Bluetooth-Zugriffsschlüssel wurde abgelehnt.");
+        const service = await server.getPrimaryService(BLE_CONFIG.service);
+        this.bleUpload = await service.getCharacteristic(BLE_CONFIG.upload);
+        this.bleControl = await service.getCharacteristic(BLE_CONFIG.control);
+        this.bleStatus = await service.getCharacteristic(BLE_CONFIG.status);
+        await this.bleStatus.startNotifications();
       } catch (error) {
         if (server.connected) server.disconnect();
         this.bleUpload = null;
@@ -877,7 +1101,7 @@
         throw error;
       }
       this.bleDevice = device;
-      $("deviceState").textContent = `Bluetooth verbunden${device.name ? ` · ${device.name}` : ""}`;
+      $("deviceState").textContent = `Bluetooth Ende-zu-Ende-verschlüsselt${device.name ? ` · ${device.name}` : ""}`;
       STATE.deviceErrorCode = "";
       this.setConnectionState(true);
     },
@@ -2060,6 +2284,14 @@
       button.disabled = false;
     }
   });
+  $("btnScanPairQr").addEventListener("click", async () => {
+    try {
+      FRAME_API.pairingIdentity = await FRAME_API.scanDeviceQr();
+      showMessage("Geräteidentität aus dem QR-Code gelesen. PIN prüfen und koppeln.", true);
+    } catch (error) {
+      if (error.message !== "QR-Scan abgebrochen.") showMessage(`QR-Scan fehlgeschlagen: ${error.message}`);
+    }
+  });
   $("btnFindDevice").addEventListener("click", async () => {
     $("deviceState").textContent = "Suche nach ironoo-frame.local …";
     if (await FRAME_API.checkConnection()) showMessage("Bilderrahmen gefunden.", true);
@@ -2075,7 +2307,19 @@
     }
   });
   $("wifiNetworks").addEventListener("change", (event) => {
-    if (event.target.value) showMessage(`„${event.target.value}“ im Setup-Portal auswählen und das Passwort eingeben.`);
+    if (event.target.value) $("wifiSsid").value = event.target.value;
+  });
+  $("btnProvisionWifi").addEventListener("click", async () => {
+    const button = $("btnProvisionWifi");
+    button.disabled = true;
+    try {
+      await FRAME_API.provisionWifi($("wifiSsid").value.trim(), $("wifiPassword").value);
+      showMessage("WLAN-Zugangsdaten verschlüsselt über Bluetooth übergeben.", true);
+    } catch (error) {
+      showMessage(`WLAN-Einrichtung fehlgeschlagen: ${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
   });
   $("btnConnectBle").addEventListener("click", async () => {
     FRAME_API.cancelDiscovery();
