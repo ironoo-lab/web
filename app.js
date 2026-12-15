@@ -611,7 +611,7 @@
     },
     async pair() {
       const code = $("pairingCode").value.trim();
-      if (!/^\d{8}$/.test(code)) throw new Error("Der Kopplungs-PIN muss genau 8 Ziffern haben.");
+      if (!/^\d{4}$/.test(code)) throw new Error("Der Kopplungs-PIN muss genau 4 Ziffern haben.");
       const normalized = this.normalizeAddress($("deviceAddress").value);
       const response = await this.probe(`${normalized}/api/pair`, {
         method: "POST",

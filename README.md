@@ -49,7 +49,7 @@ diesen lokalen App-Origin eingestellt werden.
 Die Website setzt eine Content-Security-Policy, lädt keine Drittanbieter-Skripte
 und begrenzt Galerie-Importe auf 10 MB, 100 Motive und maximal 120 Frames pro
 Animation. Galerie und Einstellungen verbleiben im Browser. Die Geräteverbindung
-verlangt den 8-stelligen PIN vom Display; der ESP32 stellt danach einen
+verlangt den 4-stelligen PIN vom Display; der ESP32 stellt danach einen
 gerätespezifischen Token aus, den diese Browser-Origin lokal speichert.
 
 Die Firmware gibt CORS nur für `https://ironoo-lab.github.io`, lokale
