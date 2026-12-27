@@ -22,6 +22,8 @@
   const BASE_CURRENT_MA = 180;
   const THEME_KEY = "ironoo-theme";
   const PIXEL_COUNT = CONFIG.width * CONFIG.height;
+  // Miniaturen bleiben bis zur nächsten Bearbeitung desselben Frames erhalten.
+  const thumbnailCache = new WeakMap();
   const canvas = document.getElementById("pixelCanvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
   const deviceCanvas = document.getElementById("devicePreviewCanvas");
@@ -263,6 +265,7 @@
     },
     remember() {
       markLocalChanges();
+      thumbnailCache.delete(STATE.frames[STATE.frameIndex]);
       STATE.undo.push(STATE.frames[STATE.frameIndex].slice());
       if (STATE.undo.length > 15) STATE.undo.shift();
       STATE.redo = [];
@@ -371,12 +374,12 @@
       const output = $("powerEstimate");
       const limited = worstFrame > CONFIG.powerLimitMa;
       output.textContent = limited
-        ? "7.500 mA (Softwarelimit aktiv)"
-        : `${worstFrame.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} mA geschätzt / 7.500 mA`;
+        ? `${CONFIG.powerLimitMa.toLocaleString("de-DE")} mA (Softwarelimit überschritten)`
+        : `${worstFrame.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} mA geschätzt / ${CONFIG.powerLimitMa.toLocaleString("de-DE")} mA`;
       output.classList.toggle("warning", worstFrame >= CONFIG.powerLimitMa * 0.8 && worstFrame <= CONFIG.powerLimitMa);
       output.classList.toggle("overload", limited);
       output.title = limited
-        ? "Die geschätzte Aufnahme liegt über dem Softwarelimit von 7,5 A."
+        ? "Die geschätzte Aufnahme liegt über dem eingestellten Softwarelimit."
         : "Stromschätzung aus den RGB-Werten; kein Messwert und keine elektrische Schutzmaßnahme.";
     },
   };
@@ -1118,17 +1121,21 @@
       strip.replaceChildren();
       STATE.frames.forEach((frame, index) => {
         const button = document.createElement("button");
-        button.type = "button"; button.className = `frame-thumb${index === STATE.frameIndex ? " active" : ""}`;
+        button.type = "button"; button.draggable = true; button.className = `frame-thumb${index === STATE.frameIndex ? " active" : ""}`;
         button.setAttribute("aria-label", `Frame ${index + 1} auswählen`);
-        const thumb = document.createElement("canvas");
-        thumb.width = CONFIG.width; thumb.height = CONFIG.height;
-        const thumbContext = thumb.getContext("2d");
-        const image = thumbContext.createImageData(CONFIG.width, CONFIG.height);
-        frame.forEach((hex, pixelIndex) => {
-          const [red, green, blue] = COLOR_ENGINE.rgb(hex);
-          image.data.set([red, green, blue, 255], pixelIndex * 4);
-        });
-        thumbContext.putImageData(image, 0, 0);
+        let thumb = thumbnailCache.get(frame);
+        if (!thumb) {
+          thumb = document.createElement("canvas");
+          thumb.width = CONFIG.width; thumb.height = CONFIG.height;
+          const thumbContext = thumb.getContext("2d");
+          const image = thumbContext.createImageData(CONFIG.width, CONFIG.height);
+          frame.forEach((hex, pixelIndex) => {
+            const [red, green, blue] = COLOR_ENGINE.rgb(hex);
+            image.data.set([red, green, blue, 255], pixelIndex * 4);
+          });
+          thumbContext.putImageData(image, 0, 0);
+          thumbnailCache.set(frame, thumb);
+        }
         const number = document.createElement("span");
         number.textContent = String(index + 1);
         button.append(thumb, number);
@@ -1345,7 +1352,8 @@
       STATE.frameIndex = (STATE.frameIndex + 1) % STATE.frames.length;
       STATE.lastFrameTime = timestamp;
       COLOR_ENGINE.renderFrame();
-      UI_RENDER.strip();
+      const thumbs = [...$("frameStrip").children];
+      thumbs.forEach((thumb, index) => thumb.classList.toggle("active", index === STATE.frameIndex));
     }
     STATE.animationFrame = requestAnimationFrame(animationLoop);
   }
@@ -1707,6 +1715,15 @@
     }
   }
 
+  // Browser können mehrere Stift-/Mauspositionen in einem Ereignis liefern.
+  function paintSamples(event) {
+    const samples = event.getCoalescedEvents?.();
+    for (const sample of samples?.length ? samples : [event]) {
+      const { x, y } = EDITOR_TOOLS.coordinates(sample);
+      EDITOR_TOOLS.stroke(x, y);
+    }
+  }
+
   // Ein Finger malt; ab zwei aktiven Fingern wird die Arbeitsfläche navigiert.
   canvasViewport.addEventListener("pointerdown", (event) => {
     event.preventDefault();
@@ -1732,6 +1749,7 @@
   canvasViewport.addEventListener("pointermove", (event) => {
     if (STATE.touchPointers.has(event.pointerId)) {
       updateTouchGesture(event);
+      if (!STATE.touchGesture && STATE.drawing) paintSamples(event);
       return;
     }
     if (STATE.cropDragging && STATE.pointerPosition) {
@@ -1755,8 +1773,7 @@
       return;
     }
     if (STATE.drawing) {
-      const { x, y } = EDITOR_TOOLS.coordinates(event);
-      EDITOR_TOOLS.stroke(x, y);
+      paintSamples(event);
     }
   });
   canvasViewport.addEventListener("pointerup", (event) => finishPointer(event));
@@ -2360,6 +2377,7 @@
 
   // Strg/Cmd+Z und Strg/Cmd+Y stellen den aktiven Frame wieder her.
   document.addEventListener("keydown", (event) => {
+    if (event.target.closest("input, textarea, select, [contenteditable]")) return;
     if (!(event.ctrlKey || event.metaKey)) return;
     if (event.key.toLowerCase() === "z") {
       event.preventDefault();
@@ -2370,6 +2388,12 @@
     }
   });
 
+  installStudioTools({
+    state: STATE, editor: EDITOR_TOOLS, colors: COLOR_ENGINE,
+    strip: () => UI_RENDER.strip(), meta: () => UI_RENDER.meta(),
+    setColor: setActiveColor, setTool, stop: stopAnimation, changed: markLocalChanges,
+  });
+  installStudioHelp();
   UI_RENDER.grid();
   UI_RENDER.presets();
   UI_RENDER.strip();

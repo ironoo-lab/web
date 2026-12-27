@@ -17,9 +17,12 @@
   <link rel="manifest" href="manifest.json">
   <link rel="preload" as="image" href="assets/ironoo-logo.png">
   <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="studio.css?v=1">
   <script defer src="vendor/jsQR.js"></script>
   <script defer src="security-protocol.js?v=1"></script>
-  <script defer src="app.js?v=8"></script>
+  <script defer src="studio-tools.js?v=1"></script>
+  <script defer src="studio-help.js?v=1"></script>
+  <script defer src="app.js?v=9"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -104,6 +107,7 @@
         </div>
         <p class="gesture-hint">Touch: 1 Finger malt · 2 Finger zoomen/verschieben · 2-Finger-Tipp Undo · 3-Finger-Tipp Redo</p>
 
+
       </section>
 
       <section class="card editor-card" data-page="studio" aria-labelledby="editorTitle">
@@ -130,6 +134,35 @@
           <label class="color-wheel" title="Eigene LED-Farbe wählen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><input id="customColor" type="color" value="#00d8ff" aria-label="Eigene Farbe wählen"></label>
         </div>
         <div class="recent-colors hidden" id="recentColorBlock"><span>Zuletzt</span><div id="recentColors" aria-label="Zuletzt verwendete Farben"></div></div>
+
+        <div class="studio-panel">
+          <strong>Formen und Auswahl</strong>
+          <div class="studio-controls" role="group" aria-label="Zusatzwerkzeuge">
+            <button type="button" data-studio-tool="line" aria-pressed="false">Linie</button>
+            <button type="button" data-studio-tool="rect" aria-pressed="false">Rechteck</button>
+            <button type="button" data-studio-tool="rectFill" aria-pressed="false">Rechteck gefüllt</button>
+            <button type="button" data-studio-tool="circle" aria-pressed="false">Kreis / Ellipse</button>
+            <button type="button" data-studio-tool="circleFill" aria-pressed="false">Ellipse gefüllt</button>
+            <button type="button" data-studio-tool="select" aria-pressed="false">Auswählen</button>
+            <button type="button" data-studio-tool="move" aria-pressed="false">Verschieben</button>
+            <button type="button" data-studio-tool="gradient" aria-pressed="false">Verlauf</button>
+            <button type="button" id="studioCopy">Auswahl kopieren</button>
+            <button type="button" id="studioPaste">Einfügen</button>
+          </div>
+          <p class="helper">Formen und Auswahl durch Ziehen aufspannen. Beim Verschieben zieht sich die Auswahl mit. Einfügen platziert die Kopie am Auswahlursprung oder links oben.</p>
+          <div class="studio-controls">
+            <label>Verlaufsende <input type="color" id="gradientEnd" value="#ff00a8"></label>
+            <label><input type="checkbox" id="gradientDither"> Dithering</label>
+          </div>
+          <strong>Farbpaletten</strong>
+          <div class="studio-controls">
+            <label>Palette <select id="studioPalette"><option>Neon</option><option>Retro-Arcade</option><option>Warmweiß</option><option>Monochrom</option><option>Favoriten</option></select></label>
+            <button type="button" id="favoriteAdd">Farbe merken</button>
+            <button type="button" id="favoriteRemove">Farbe entfernen</button>
+          </div>
+          <div class="palette-bar" id="studioSwatches" aria-label="Palettenfarben"></div>
+          <span id="paletteStatus" role="status"></span>
+        </div>
 
         <button class="button btn-primary upload-button" id="btnUploadFrame" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg><span>Auf Bilderrahmen senden</span></button>
         <p class="transfer-status" id="transferStatus" aria-live="polite">Dein Motiv bleibt lokal, bis du es hier aktiv sendest.</p>
@@ -160,6 +193,12 @@
             </div>
           </div>
           <div class="frame-strip" id="frameStrip" aria-label="Animationsframes"></div>
+          <div class="studio-controls">
+            <button type="button" id="frameCopy">Frame kopieren</button>
+            <button type="button" id="framePaste">Frame einfügen</button>
+            <button type="button" id="frameLeft">← Nach links</button>
+            <button type="button" id="frameRight">Nach rechts →</button>
+          </div>
           <button class="button secondary play-button" id="btnPlay" type="button" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 12 7-12 7V5Z"/></svg>Vorschau abspielen</button>
         </div>
       </section>
@@ -195,13 +234,13 @@
         </div>
         <details class="error-help" open>
           <summary>Fehlercodes &amp; Hilfe</summary>
-          <dl>
-            <dt>E01 · Kein WLAN</dt><dd>Gerät mit QR-Code und PIN koppeln, Bluetooth verbinden und WLAN-Zugangsdaten verschlüsselt einrichten.</dd>
-            <dt>E02 · Kein Bild im Speicher</dt><dd>Ein Motiv senden oder eine Animation hochladen. Danach bleibt sie im Gerätespeicher erhalten.</dd>
-            <dt>E03 · Übertragungsfehler</dt><dd>Verbindung prüfen, Gerät und Browser ins gleiche WLAN bringen und erneut senden.</dd>
-            <dt>E04 · Gerät noch nicht gekoppelt</dt><dd>QR-Code und PIN vom Display scannen bzw. eingeben, um eine sichere Sitzung einzurichten.</dd>
-          </dl>
-          <p class="helper">„Automatisch finden“ prüft ironoo-frame.local und die Setup-Adresse. Falls dein Browser den Zugriff blockiert, im WLAN mit dem Rahmen bleiben und die Geräteadresse oben manuell öffnen.</p>
+          <div class="studio-controls help-controls">
+            <label>Fehler suchen <input id="helpSearch" type="search" placeholder="Code oder Stichwort"></label>
+            <label>Kategorie <select id="helpFilter"><option value="">Alle</option></select></label>
+          </div>
+          <p id="helpCount" role="status" aria-live="polite"></p>
+          <div id="helpResults"></div>
+          <p class="helper">E05–E12 sind zusätzliche Studio-Hinweise. Sie werden noch nicht automatisch als Firmware-Codes gemeldet.</p>
         </details>
       </section>
 
@@ -282,7 +321,7 @@
             <button class="button secondary" id="btnLedTest" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></svg>LED-Test</button>
             <button class="button secondary" id="btnDownloadPxf" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>PXF herunterladen</button>
           </div>
-          <p class="helper power-note">Stromschätzung: 20 mA je Farbkanal plus 180 mA Grundlast. Softwarelimit: 7,5 A; keine Messung und kein elektrischer Schutz.</p>
+          <p class="helper power-note">Stromschätzung: 20 mA je Farbkanal plus 180 mA Grundlast. Das angezeigte Softwarelimit ist keine Messung und kein elektrischer Schutz.</p>
         </div>
       </section>
 
@@ -314,7 +353,19 @@
         </div>
         <div class="gallery-grid" id="galleryGrid"><p class="empty-gallery">Deine gespeicherten Motive erscheinen hier.</p></div>
       </section>
-    </main>
+            <div class="studio-mobile-dock" aria-label="Schnellwerkzeuge">
+          <button type="button" id="quickDraw">Pinsel</button>
+          <button type="button" id="quickErase">Radierer</button>
+          <button type="button" id="quickUndo">Undo</button>
+          <label>Farbe <input id="quickColor" type="color" value="#00d8ff"></label>
+          <select id="quickShape" aria-label="Formwerkzeug">
+            <option value="">Formen</option><option value="line">Linie</option>
+            <option value="rect">Rechteck</option><option value="rectFill">Rechteck gefüllt</option>
+            <option value="circle">Ellipse</option><option value="circleFill">Ellipse gefüllt</option>
+            <option value="select">Auswahl</option><option value="move">Verschieben</option><option value="gradient">Verlauf</option>
+          </select>
+        </div>
+  </main>
     <footer>IRONOO FRAME STUDIO <span>64 × 64 <i>·</i> OFFLINE FIRST</span></footer>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
@@ -352,5 +403,8 @@
       </div>
     </div>
   </dialog>
+<footer aria-label="Rechtliche Informationen" style="padding: 1rem; text-align: center">
+  <a href="legal.html#impressum">Impressum</a> · <a href="legal.html#datenschutz">Datenschutz</a> · <a href="legal.html#hardware">Hardware-Hinweise</a>
+</footer>
 </body>
 </html>
