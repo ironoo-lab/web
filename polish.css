@@ -1,0 +1,62 @@
+/* Ruhige Flächen und kompakte Einstellungsgruppen */
+:root {
+  --radius: 22px;
+}
+:root[data-theme] .card {
+  border-radius: 22px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.035);
+}
+:root[data-theme] .topbar {
+  backdrop-filter: blur(20px);
+}
+:root[data-theme] .setting-row {
+  border-radius: 14px;
+}
+:root[data-theme] .nav-tab.active {
+  border-radius: 14px;
+}
+.quality-presets, .flash-help {
+  display: grid;
+  gap: .65rem;
+  padding: .9rem 1rem;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.quality-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+.quality-options button, .spec-badge {
+  border: 1px solid var(--line-bright);
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 999px;
+  padding: .45rem .8rem;
+  font: inherit;
+  font-size: .85rem;
+}
+.quality-options button { cursor: pointer; }
+.quality-options button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+.flash-help { margin-block: .6rem; }
+.flash-help summary { cursor: pointer; font-weight: 600; }
+.flash-help p { color: var(--muted); line-height: 1.5; margin: .4rem 0; }
+.frame-spec .spec-badge { white-space: nowrap; color: var(--accent); }
+@media (max-width: 600px) {
+  :root[data-theme] .card { border-radius: 18px; }
+  .quality-options button { flex: 1 1 auto; }
+}
+.quality-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; align-items: start; }
+.quality-compare figure { margin: 0; min-width: 0; }
+.quality-compare .source-preview, .quality-compare .upload-preview-frame {
+  display: grid; place-items: center; aspect-ratio: 1; width: 100%; overflow: hidden;
+  border-radius: 16px; background: var(--panel-2);
+}
+.quality-compare canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+.quality-compare #uploadPreview { image-rendering: pixelated; }
+.quality-compare figcaption { color: var(--muted); font-size: .8rem; text-align: center; padding-top: .45rem; }

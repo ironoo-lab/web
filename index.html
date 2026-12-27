@@ -23,8 +23,12 @@
   <script defer src="security-protocol.js?v=1"></script>
   <script defer src="studio-tools.js?v=1"></script>
   <script defer src="studio-help.js?v=1"></script>
-  <script defer src="app.js?v=9"></script>
+  <script defer src="app.js?v=11"></script>
   <script defer src="home.js?v=4"></script>
+  <script defer src="govee.js?v=1"></script>
+  <script defer src="polish.js?v=1"></script>
+  <link rel="stylesheet" href="govee.css?v=1">
+  <link rel="stylesheet" href="polish.css?v=2">
 </head>
 <body>
   <div class="app-shell">
@@ -93,6 +97,35 @@
         <div class="home-scenes" id="homeScenes"></div>
         <p class="home-muted" id="homeMessage" role="status" aria-live="polite"></p>
       </section>
+      <section class="card govee-card" data-page="devices" aria-labelledby="goveeTitle">
+        <div class="card-heading"><div><p class="eyebrow">SMART HOME</p><h2 id="goveeTitle">Govee LED-Steuerung</h2></div></div>
+        <p>Govee-Streifen über den lokalen Ironoo-Dienst verbinden.</p>
+        <button class="button" type="button" id="goveeConnect">Govee-Geräte laden</button>
+        <label>LED-Streifen <select id="goveeDevice"><option value="">Kein Gerät geladen</option></select></label>
+        <div class="govee-controls">
+          <button class="button" type="button" id="goveeOn" disabled>Einschalten</button>
+          <button class="button" type="button" id="goveeOff" disabled>Ausschalten</button>
+          <label>Helligkeit <input id="goveeBrightness" type="range" min="1" max="100" value="50" disabled><output id="goveePercent">50 %</output></label>
+          <label>Farbe <input id="goveeColor" type="color" value="#00d8ff" disabled></label>
+          <button class="button" type="button" id="goveeApplyColor" disabled>Farbe senden</button>
+          <label>Szene <select id="goveeScene" disabled><option value="">Szene wählen</option></select></label>
+          <button class="button" type="button" id="goveeApplyScene" disabled>Szene starten</button>
+          <button class="button" type="button" id="goveePixel" disabled>Editor-Farbe senden</button>
+          <label><input id="goveeSync" type="checkbox" disabled> Editor-Farbe automatisch übernehmen</label>
+        </div>
+        <details>
+          <summary>Zeitplan</summary>
+          <p>Der Zeitplan läuft, solange diese Website geöffnet und der lokale Dienst erreichbar ist.</p>
+          <div class="govee-controls">
+            <label>Uhrzeit <input type="time" id="goveeTime" value="20:00"></label>
+            <label>Aktion <select id="goveeAction"><option value="on">Einschalten</option><option value="off">Ausschalten</option></select></label>
+            <button class="button" type="button" id="goveeSchedule" disabled>Zeitplan hinzufügen</button>
+          </div>
+          <ul id="goveeSchedules"></ul>
+        </details>
+        <p id="goveeStatus" role="status" aria-live="polite">Noch nicht verbunden.</p>
+      </section>
+
       <section class="card hub-device-card" data-page="devices" aria-labelledby="hubTitle">
         <button type="button" class="home-back" id="homeBack">← Zur Geräteübersicht</button>
         <label class="home-frame-room">Raum <input id="homeFrameRoom" list="homeRoomList" maxlength="40" value="Wohnzimmer"></label>
@@ -377,6 +410,12 @@
 
       <section class="card system-settings-card" data-page="system" aria-labelledby="systemSettingsTitle">
         <div class="card-heading"><div><p class="eyebrow">APP-EINSTELLUNGEN</p><h2 id="systemSettingsTitle">System & Darstellung</h2></div></div>
+        <div class="setting-row frame-spec"><span><strong>Bildschirm</strong><small>64 × 64 Pixel · 4.096 RGB-Pixel · PXF2</small></span><span class="spec-badge">64 × 64</span></div>
+        <details class="flash-help">
+          <summary>ESP32-Firmware installieren</summary>
+          <p>Starte auf Windows im Ironoo-Projektordner <strong>ESP32-flashen.cmd</strong>. Verbinde den ESP32 per USB und wähle den angezeigten Port. Der Starter benötigt Arduino CLI mit ESP32-Unterstützung und die Bibliothek Adafruit NeoPixel.</p>
+          <p>Das Standardziel ist ESP32-S3. Prüfe vor dem Upload dein Board und den Displaytyp.</p>
+        </details>
         <div class="setting-row"><label for="themePreference"><strong>Farbschema</strong><small>Schwarz, Weiß oder Geräteeinstellung</small></label><select class="setting-select" id="themePreference" aria-label="Farbschema"><option value="dark">Schwarz</option><option value="light">Weiß</option><option value="system">System</option></select></div>
         <div class="setting-row install-row"><span><strong>Ironoo installieren</strong><small id="installHelp">Zum Home-Bildschirm hinzufügen für ein App-Erlebnis.</small></span><button class="button secondary" id="btnInstallApp" type="button" hidden>Installieren</button></div>
         <p class="app-info">IRONOO FRAME STUDIO <span>64 × 64 · OFFLINE-FIRST · PWA</span></p>
@@ -440,7 +479,10 @@
     <div class="upload-dialog-card">
       <div class="card-heading"><div><p class="eyebrow">SMART-UPLOAD</p><h2 id="uploadTitle">Bild vorbereiten</h2></div><button class="icon-button" id="btnCloseUpload" type="button" aria-label="Vorschau schließen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button></div>
       <p class="helper upload-copy">Vorschau und Bildwirkung einstellen, bevor das Motiv auf die 64 × 64-Matrix übernommen wird.</p>
-      <div class="upload-preview-frame"><canvas id="uploadPreview" width="64" height="64" aria-label="Vorschau des verpixelten Bildes"></canvas></div>
+      <div class="quality-compare">
+        <figure><div class="source-preview"><canvas id="uploadOriginal" width="160" height="160" aria-label="Originalausschnitt"></canvas></div><figcaption>Originalausschnitt</figcaption></figure>
+        <figure><div class="upload-preview-frame"><canvas id="uploadPreview" width="64" height="64" aria-label="Vorschau des verpixelten Bildes"></canvas></div><figcaption>64 × 64 LED-Vorschau</figcaption></figure>
+      </div>
       <div class="upload-mode" role="group" aria-label="Pixel-Darstellung">
         <button class="active" type="button" data-upload-mode="pixel" aria-pressed="true">Klare Pixel</button>
         <button type="button" data-upload-mode="soft" aria-pressed="false">Weicher Verlauf</button>
@@ -452,6 +494,14 @@
       <div class="control-block">
         <div class="range-heading"><label for="uploadSharpness">Schärfe</label><output id="uploadSharpnessLabel" for="uploadSharpness">20 %</output></div>
         <input id="uploadSharpness" type="range" min="0" max="100" value="20">
+      </div>
+      <div class="quality-presets" role="group" aria-label="Bildqualität">
+        <strong>Bildstil</strong>
+        <div class="quality-options">
+          <button type="button" data-quality="natural" aria-pressed="true">Natürlich</button>
+          <button type="button" data-quality="vivid" aria-pressed="false">Kräftig</button>
+          <button type="button" data-quality="detail" aria-pressed="false">Klare Kanten</button>
+        </div>
       </div>
       <div class="upload-dialog-actions">
         <button class="button secondary" id="btnCancelUpload" type="button">Abbrechen</button>

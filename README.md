@@ -68,3 +68,35 @@ werden abgewiesen. Die Firmware wurde noch nicht mit der Arduino-Toolchain
 gebaut oder auf Hardware geprüft. Sitzungsschlüssel liegen derzeit in NVS;
 ESP32-Secure-Boot, Flash- und NVS-Verschlüsselung bleiben notwendige
 Produktionsmaßnahmen.
+
+## Govee LED-Streifen
+
+Voraussetzung ist Node.js 20 oder neuer und ein Govee-Gerät mit Unterstützung
+für die Govee Developer API. Den API-Key in der Govee Home App beantragen.
+Die verfügbaren Funktionen werden beim Laden anhand der Gerätefunktionen
+angezeigt.
+
+Aus dem Projektordner in PowerShell starten
+
+```powershell
+$env:GOVEE_API_KEY = Read-Host "Govee API-Key"
+node Website/govee-server.cjs
+```
+
+Danach http://127.0.0.1:8765 öffnen und unter **Geräte** auf
+**Govee-Geräte laden** klicken. Über `IRONOO_PORT` lässt sich der lokale Port
+ändern. Der Schlüssel bleibt im gestarteten Dienst und wird nicht in der
+Website gespeichert. Die statisch veröffentlichte Website allein enthält
+keinen laufenden Govee-Dienst.
+
+Ein/Aus, Helligkeit, Farbe und verfügbare Govee-Szenen lassen sich bedienen.
+Die Editor-Synchronisierung überträgt die mittlere RGB-Farbe des aktuellen
+Editorbilds ungefähr alle 2,5 Sekunden als einheitliche Streifenfarbe.
+Einzelne Pixel werden dabei nicht räumlich abgebildet. Tägliche Zeitpläne
+für Ein/Aus laufen bei geöffneter Website und erreichbarem Dienst. Browser
+können Hintergrund-Tabs verzögern.
+
+Govee-Dokumentation
+[Geräte](https://developer.govee.com/reference/get-you-devices),
+[Steuerung](https://developer.govee.com/reference/control-you-devices),
+[Szenen](https://developer.govee.com/reference/get-light-scene).

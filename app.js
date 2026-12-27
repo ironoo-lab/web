@@ -1865,6 +1865,14 @@
 
   function renderUploadPreview() {
     if (!STATE.pendingImage) return;
+    const original = $("uploadOriginal");
+    const originalContext = original.getContext("2d");
+    const source = STATE.pendingImage;
+    const size = Math.min(source.naturalWidth, source.naturalHeight);
+    originalContext.fillStyle = "#ffffff";
+    originalContext.fillRect(0, 0, original.width, original.height);
+    originalContext.drawImage(source, (source.naturalWidth - size) / 2,
+      (source.naturalHeight - size) / 2, size, size, 0, 0, original.width, original.height);
     const contrast = Number($("uploadContrast").value);
     const sharpness = Number($("uploadSharpness").value);
     const colors = IMAGE_PROC.adjustPixels(
