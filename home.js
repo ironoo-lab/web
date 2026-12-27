@@ -45,6 +45,7 @@
     el("appMain").scrollTop = 0;
     el("homeGrid").querySelector("[data-frame-open]")?.focus({ preventScroll: true });
   }
+  document.addEventListener("ironoo:open-frame", openFrame);
   el("homeBack").onclick = closeFrame;
   document.querySelectorAll('[data-page-tab="devices"]').forEach(tab => tab.addEventListener("click", closeFrame));
   function button(text, className, action) {

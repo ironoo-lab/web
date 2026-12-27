@@ -1390,6 +1390,7 @@
         else tab.removeAttribute("aria-current");
       });
       $("appMain").dataset.activePage = page;
+      $("appMain").scrollTop = 0;
       window.setTimeout(() => {
         document.querySelectorAll(".page-enter").forEach((panel) => panel.classList.remove("page-enter"));
       }, 260);
@@ -1425,7 +1426,7 @@
   };
   if (systemThemeQuery.addEventListener) systemThemeQuery.addEventListener("change", onSystemThemeChange);
   else systemThemeQuery.addListener(onSystemThemeChange);
-  setTheme(localStorage.getItem(THEME_KEY) || "dark", false);
+  setTheme(localStorage.getItem(THEME_KEY) || "system", false);
 
   function updateSecurityInfo() {
     const status = $("securityContextState");

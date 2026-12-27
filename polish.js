@@ -1,5 +1,11 @@
 (() => {
   "use strict";
+  document.getElementById("quickStudio")?.addEventListener("click", () => {
+    document.querySelector('[data-page-tab="studio"]')?.click();
+  });
+  document.getElementById("quickFrame")?.addEventListener("click", () => {
+    document.dispatchEvent(new Event("ironoo:open-frame"));
+  });
   const profiles = {
     natural: { contrast: 100, sharpness: 20, mode: "pixel" },
     vivid: { contrast: 125, sharpness: 25, mode: "pixel" },

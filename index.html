@@ -23,12 +23,12 @@
   <script defer src="security-protocol.js?v=1"></script>
   <script defer src="studio-tools.js?v=1"></script>
   <script defer src="studio-help.js?v=1"></script>
-  <script defer src="app.js?v=11"></script>
-  <script defer src="home.js?v=4"></script>
+  <script defer src="app.js?v=13"></script>
+  <script defer src="home.js?v=5"></script>
   <script defer src="govee.js?v=1"></script>
-  <script defer src="polish.js?v=1"></script>
+  <script defer src="polish.js?v=3"></script>
   <link rel="stylesheet" href="govee.css?v=1">
-  <link rel="stylesheet" href="polish.css?v=2">
+  <link rel="stylesheet" href="polish.css?v=6">
 </head>
 <body>
   <div class="app-shell">
@@ -56,7 +56,7 @@
           <div>
             <p class="home-eyebrow"><span class="home-dot"></span> IRONOO HOME</p>
             <h1 id="homeTitle">Dein Smart Home</h1>
-            <p>Geräte, Räume und Szenen an einem Ort.</p>
+            <p>Deine Lichtsteuerung und dein Bilderrahmen.</p>
           </div>
           <div class="home-hero-art" aria-hidden="true">
             <svg class="hero-illustration" viewBox="0 0 300 230" role="presentation">
@@ -76,7 +76,10 @@
               </g>
             </svg>
           </div>
-          <button type="button" class="home-primary" id="homeAdd">＋ Gerät vormerken</button>
+          <div class="home-hero-actions">
+            <button type="button" class="home-primary" id="quickStudio">Motiv gestalten</button>
+            <button type="button" class="home-secondary" id="quickFrame">Rahmen öffnen</button>
+          </div>
         </div>
         <div class="home-stats" aria-label="Übersicht">
           <div><small>Geräte</small><strong id="homeCount">1</strong></div>
@@ -86,6 +89,7 @@
         <div class="home-section-heading">
           <div><p class="home-eyebrow">ÜBERSICHT</p><h2>Meine Geräte</h2></div>
           <label class="home-check"><input id="homeOnlyFavorites" type="checkbox"> Favoriten</label>
+          <button type="button" class="home-secondary" id="homeAdd">＋ Gerät vormerken</button>
         </div>
         <select id="homeRoom" hidden aria-label="Raum"><option value="">Alle Räume</option></select>
         <div class="home-room-tabs" id="homeRoomTabs" role="group" aria-label="Nach Raum filtern"></div>
@@ -98,7 +102,8 @@
         <p class="home-muted" id="homeMessage" role="status" aria-live="polite"></p>
       </section>
       <section class="card govee-card" data-page="devices" aria-labelledby="goveeTitle">
-        <div class="card-heading"><div><p class="eyebrow">SMART HOME</p><h2 id="goveeTitle">Govee LED-Steuerung</h2></div></div>
+        <details class="govee-fold">
+        <summary><span><small>SMART HOME</small><strong id="goveeTitle">Govee LED-Streifen</strong></span><span class="fold-indicator" aria-hidden="true">⌄</span></summary>
         <p>Govee-Streifen über den lokalen Ironoo-Dienst verbinden.</p>
         <button class="button" type="button" id="goveeConnect">Govee-Geräte laden</button>
         <label>LED-Streifen <select id="goveeDevice"><option value="">Kein Gerät geladen</option></select></label>
@@ -124,6 +129,7 @@
           <ul id="goveeSchedules"></ul>
         </details>
         <p id="goveeStatus" role="status" aria-live="polite">Noch nicht verbunden.</p>
+        </details>
       </section>
 
       <section class="card hub-device-card" data-page="devices" aria-labelledby="hubTitle">
@@ -218,6 +224,8 @@
         </div>
         <div class="recent-colors hidden" id="recentColorBlock"><span>Zuletzt</span><div id="recentColors" aria-label="Zuletzt verwendete Farben"></div></div>
 
+        <details class="studio-extra">
+          <summary>Mehr Werkzeuge und Paletten</summary>
         <div class="studio-panel">
           <strong>Formen und Auswahl</strong>
           <div class="studio-controls" role="group" aria-label="Zusatzwerkzeuge">
@@ -246,6 +254,8 @@
           <div class="palette-bar" id="studioSwatches" aria-label="Palettenfarben"></div>
           <span id="paletteStatus" role="status"></span>
         </div>
+
+        </details>
 
         <button class="button btn-primary upload-button" id="btnUploadFrame" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg><span>Auf Bilderrahmen senden</span></button>
         <p class="transfer-status" id="transferStatus" aria-live="polite">Dein Motiv bleibt lokal, bis du es hier aktiv sendest.</p>
