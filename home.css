@@ -98,17 +98,8 @@ main[data-home-detail="frame"] .home-dashboard,
   background: var(--accent);
   box-shadow: 0 0 12px var(--accent);
 }
-.home-hero-art { grid-column: 2; grid-row: 1 / span 2; display: grid; place-items: center; }
-.hero-frame {
-  width: min(100%, 190px);
-  aspect-ratio: 1;
-  padding: 8%;
-  border-radius: 18%;
-  border: 1px solid #808da055;
-  background: linear-gradient(145deg, #3c4656, #10151e 65%, #303b48);
-  box-shadow: 0 24px 36px #0005, 0 0 32px #30d5ed20, inset 0 1px #ffffff38;
-  transform: perspective(600px) rotateY(-12deg) rotateZ(-7deg);
-}
+.home-hero-art { grid-column: 2; grid-row: 1 / span 2; display: grid; place-items: center; min-width: 0; }
+.hero-illustration { display: block; width: min(100%, 300px); overflow: visible; }
 .hero-pixels {
   width: 100%;
   height: 100%;
@@ -136,13 +127,20 @@ main[data-home-detail="frame"] .home-dashboard,
 :root[data-theme="light"] .home-primary { color: #fff; }
 .home-hero .home-primary { justify-self: start; grid-column: 1; }
 .home-stats, .home-grid, .home-scenes { display: grid; gap: .85rem; }
-.home-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.home-stats > div, .home-device, .home-scene {
+.home-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.home-device, .home-scene {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 18px;
 }
 .home-stats > div { padding: 1rem 1.25rem; display: grid; gap: .2rem; }
+.home-stats > div + div { border-left: 1px solid var(--line); }
 .home-stats strong { font-size: 1.7rem; line-height: 1.2; font-weight: 650; letter-spacing: -.04em; }
 .home-stats small, .home-muted, .home-device small, .home-scene small { color: var(--muted); }
 .home-section-heading { display: flex; align-items: end; gap: .8rem; flex-wrap: wrap; margin-top: .5rem; }
@@ -157,6 +155,17 @@ main[data-home-detail="frame"] .home-dashboard,
   color: var(--text);
 }
 .home-section-heading .home-check { display: flex; align-items: center; padding: .6rem 0; }
+.home-room-tabs { display: flex; gap: .45rem; overflow-x: auto; padding: 2px 0 5px; }
+.home-room-tab {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  padding: .55rem 1rem;
+  cursor: pointer;
+}
+.home-room-tab[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: transparent; }
 .home-grid, .home-scenes { grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); }
 .home-device { position: relative; overflow: hidden; }
 .home-device-open {
@@ -173,10 +182,22 @@ main[data-home-detail="frame"] .home-dashboard,
 }
 .home-device-open:hover, .home-scene:hover { background: color-mix(in srgb, var(--accent) 8%, var(--panel-2)); }
 .home-device-open strong { font-size: 1.15rem; }
+.home-device-tag {
+  position: absolute;
+  top: 1.3rem;
+  left: 1.3rem;
+  border: 1px solid #ffffff25;
+  border-radius: 999px;
+  padding: .25rem .55rem;
+  background: #101820dd;
+  color: #d3dae4;
+  font-size: .72rem;
+}
+.home-device-tag.is-online { color: #8de8b0; }
 .home-art {
   display: grid;
   place-items: center;
-  height: 130px;
+  height: 150px;
   border-radius: 12px;
   background: radial-gradient(ellipse at 50% 80%, #16768c55, transparent 65%), #101820;
   color: #83e9ff;
@@ -207,6 +228,8 @@ main[data-home-detail="frame"] .home-dashboard,
 }
 .home-scene { display: grid; gap: .25rem; padding: 1rem; color: var(--text); text-align: left; cursor: pointer; }
 .home-scene span { color: var(--accent); font-size: 1.5rem; }
+.home-scene:nth-child(2) span { color: #a690ef; }
+.home-scene:nth-child(3) span { color: #e7aa56; }
 .home-back { justify-self: start; margin-bottom: .8rem; }
 .home-frame-room { display: inline-flex; gap: .5rem; align-items: center; margin: 0 0 .8rem .5rem; color: var(--muted); }
 .home-dialog {
@@ -234,7 +257,7 @@ main[data-home-detail="frame"] .home-dashboard,
 }
 @media (max-width: 620px) {
   :root[data-theme] .app-navigation { background: var(--panel); }
-  .home-hero { grid-template-columns: minmax(0, 1fr) 88px; min-height: 0; gap: .8rem; }
+  .home-hero { grid-template-columns: minmax(0, 1fr) 100px; min-height: 0; gap: .8rem; }
   .home-hero h1 { font-size: clamp(1.75rem, 8vw, 2.5rem); }
   .home-hero p:not(.home-eyebrow) { font-size: .85rem; }
   .home-stats > div { padding: .7rem; }

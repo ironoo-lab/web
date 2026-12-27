@@ -27,7 +27,8 @@
       }
       devices.push(...saved.filter(d => d && typeof d.id === "string" && d.id !== "frame" &&
         typeof d.name === "string" && typeof d.room === "string" && types.includes(d.type))
-        .slice(0, 100).map(d => ({ id: d.id, name: d.name.slice(0, 60), room: d.room.slice(0, 40), type: d.type, favorite: Boolean(d.favorite) })));
+        .slice(0, 100).map(d => ({ id: d.id, name: d.name.slice(0, 60), room: d.room.slice(0, 40),
+          type: d.type, brand: typeof d.brand === "string" ? d.brand.slice(0, 60) : "", favorite: Boolean(d.favorite) })));
     }
   } catch { /* Bei gesperrtem Speicher bleibt die Sitzung nutzbar. */ }
   function save() {
@@ -63,6 +64,17 @@
     }
     return art;
   }
+  function updateFrameStatus() {
+    const status = el("hubStatus");
+    const label = status.classList.contains("error") ? "Fehler" :
+      status.classList.contains("online") ? "Verbunden" :
+      status.classList.contains("searching") ? "Suche läuft" : "Offline";
+    document.querySelectorAll("[data-frame-status]").forEach(tag => {
+      tag.textContent = label;
+      tag.classList.toggle("is-online", label === "Verbunden");
+    });
+  }
+  new MutationObserver(updateFrameStatus).observe(el("hubStatus"), { attributes: true, attributeFilter: ["class"] });
   function render() {
     const room = el("homeRoom").value;
     const rooms = [...new Set(devices.map(d => d.room))].sort((a, b) => a.localeCompare(b, "de"));
@@ -71,6 +83,18 @@
     el("homeFavorites").textContent = devices.filter(d => d.favorite).length;
     el("homeRoom").replaceChildren(new Option("Alle Räume", ""), ...rooms.map(r => new Option(r, r)));
     if (rooms.includes(room)) el("homeRoom").value = room;
+    const tabs = el("homeRoomTabs");
+    tabs.replaceChildren();
+    ["", ...rooms].forEach(value => {
+      const tab = button(value || "Alle Räume", "home-room-tab", () => {
+        el("homeRoom").value = value;
+        render();
+        [...tabs.children].find(child => child.dataset.room === value)?.focus({ preventScroll: true });
+      });
+      tab.dataset.room = value;
+      tab.setAttribute("aria-pressed", String(el("homeRoom").value === value));
+      tabs.append(tab);
+    });
     el("homeRoomList").replaceChildren(...rooms.map(r => new Option(r, r)));
     el("homeFrameRoom").value = frame.room;
     const grid = el("homeGrid"); grid.replaceChildren();
@@ -82,9 +106,14 @@
       const open = button("", "home-device-open", () => d.id === "frame" ? openFrame() : showDialog(d));
       if (d.id === "frame") open.dataset.frameOpen = "";
       open.append(art(d.type));
+      const tag = document.createElement("span");
+      tag.className = "home-device-tag";
+      if (d.id === "frame") tag.dataset.frameStatus = "";
+      else tag.textContent = "Vorgemerkt";
+      open.append(tag);
       const title = document.createElement("strong"); title.textContent = d.name;
       const description = document.createElement("small");
-      description.textContent = d.room + " · " + (d.id === "frame" ? "Bilderrahmen" : d.type);
+      description.textContent = [d.room, d.brand || d.type].join(" · ");
       const state = document.createElement("span"); state.className = "home-device-state";
       state.textContent = d.id === "frame" ? "Einstellungen öffnen →" : "Vorgemerkt · bearbeiten →";
       open.append(title, description, state);
@@ -95,12 +124,14 @@
       favorite.setAttribute("aria-pressed", String(d.favorite));
       card.append(open, favorite); grid.append(card);
     });
+    updateFrameStatus();
   }
   function showDialog(device = null) {
     editing = device;
     el("homeDialogTitle").textContent = device ? "Eintrag bearbeiten" : "Gerät vormerken";
     el("homeDeviceName").value = device?.name || "";
     el("homeDeviceType").value = device?.type || "Lampe";
+    el("homeDeviceBrand").value = device?.brand || "";
     el("homeDeviceRoom").value = device?.room || el("homeRoom").value || "Wohnzimmer";
     el("homeRemove").hidden = !device;
     el("homeDeviceDialog").showModal();
@@ -119,10 +150,11 @@
   el("homeDeviceForm").onsubmit = e => {
     e.preventDefault();
     const name = el("homeDeviceName").value.trim(), room = el("homeDeviceRoom").value.trim();
+    const brand = el("homeDeviceBrand").value.trim();
     if (!name || !room) return;
-    if (editing) Object.assign(editing, { name, room, type: el("homeDeviceType").value });
+    if (editing) Object.assign(editing, { name, room, brand, type: el("homeDeviceType").value });
     else if (devices.length < 101) devices.push({ id: "local-" + Date.now() + "-" + Math.random().toString(36).slice(2),
-      name, room, type: el("homeDeviceType").value, favorite: false });
+      name, room, brand, type: el("homeDeviceType").value, favorite: false });
     else { el("homeMessage").textContent = "Die lokale Liste ist voll."; return; }
     save(); render(); el("homeDeviceDialog").close();
   };

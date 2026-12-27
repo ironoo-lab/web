@@ -18,13 +18,13 @@
   <link rel="preload" as="image" href="assets/ironoo-logo.png">
   <link rel="stylesheet" href="style.css?v=8">
   <link rel="stylesheet" href="studio.css?v=1">
-  <link rel="stylesheet" href="home.css?v=3">
+  <link rel="stylesheet" href="home.css?v=4">
   <script defer src="vendor/jsQR.js"></script>
   <script defer src="security-protocol.js?v=1"></script>
   <script defer src="studio-tools.js?v=1"></script>
   <script defer src="studio-help.js?v=1"></script>
   <script defer src="app.js?v=9"></script>
-  <script defer src="home.js?v=3"></script>
+  <script defer src="home.js?v=4"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -54,7 +54,24 @@
             <h1 id="homeTitle">Dein Smart Home</h1>
             <p>Geräte, Räume und Szenen an einem Ort.</p>
           </div>
-          <div class="home-hero-art" aria-hidden="true"><div class="hero-frame"><div class="hero-pixels"></div></div></div>
+          <div class="home-hero-art" aria-hidden="true">
+            <svg class="hero-illustration" viewBox="0 0 300 230" role="presentation">
+              <defs>
+                <linearGradient id="frameEdge" x2="1" y2="1"><stop stop-color="#657582"/><stop offset=".38" stop-color="#252f3b"/><stop offset="1" stop-color="#101720"/></linearGradient>
+                <linearGradient id="frameSpectrum" x2="1" y2="1"><stop stop-color="#69f0e2"/><stop offset=".32" stop-color="#26bdf5"/><stop offset=".65" stop-color="#7773ef"/><stop offset="1" stop-color="#ed8bc8"/></linearGradient>
+                <pattern id="ledPattern" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="2.25" fill="white"/></pattern>
+                <mask id="ledMask"><rect width="300" height="230" fill="url(#ledPattern)"/></mask>
+                <filter id="frameShadow" x="-35%" y="-35%" width="180%" height="190%"><feGaussianBlur stdDeviation="9"/></filter>
+              </defs>
+              <ellipse cx="153" cy="199" rx="98" ry="13" fill="#060b17" opacity=".45" filter="url(#frameShadow)"/>
+              <g transform="translate(48 25) rotate(-8 103 85) skewY(4)">
+                <rect x="5" y="7" width="204" height="170" rx="18" fill="#131b27"/>
+                <rect width="204" height="170" rx="18" fill="url(#frameEdge)" stroke="#8194a5" stroke-opacity=".6"/>
+                <rect x="10" y="10" width="184" height="150" rx="11" fill="#101722"/>
+                <rect x="16" y="16" width="172" height="138" rx="7" fill="url(#frameSpectrum)" mask="url(#ledMask)"/>
+              </g>
+            </svg>
+          </div>
           <button type="button" class="home-primary" id="homeAdd">＋ Gerät vormerken</button>
         </div>
         <div class="home-stats" aria-label="Übersicht">
@@ -64,9 +81,10 @@
         </div>
         <div class="home-section-heading">
           <div><p class="home-eyebrow">ÜBERSICHT</p><h2>Meine Geräte</h2></div>
-          <label>Raum <select id="homeRoom"><option value="">Alle Räume</option></select></label>
           <label class="home-check"><input id="homeOnlyFavorites" type="checkbox"> Favoriten</label>
         </div>
+        <select id="homeRoom" hidden aria-label="Raum"><option value="">Alle Räume</option></select>
+        <div class="home-room-tabs" id="homeRoomTabs" role="group" aria-label="Nach Raum filtern"></div>
         <div class="home-grid" id="homeGrid"></div>
         <p id="homeEmpty" class="home-muted" hidden>Für diesen Filter sind keine Geräte vorhanden.</p>
         <div class="home-section-heading">
@@ -407,6 +425,8 @@
       <p class="home-muted">Der Eintrag wird lokal in deiner Übersicht gespeichert.</p>
       <label>Name <input id="homeDeviceName" required maxlength="60" placeholder="z. B. Leselampe"></label>
       <label>Typ <select id="homeDeviceType"><option>Lampe</option><option>Steckdose</option><option>Sensor</option><option>Lautsprecher</option><option>Sonstiges</option></select></label>
+      <label>Hersteller <input id="homeDeviceBrand" maxlength="60" list="homeBrandList" placeholder="z. B. IKEA Home smart"></label>
+      <datalist id="homeBrandList"><option value="IKEA Home smart"></option></datalist>
       <label>Raum <input id="homeDeviceRoom" required maxlength="40" list="homeRoomList" value="Wohnzimmer"></label>
       <datalist id="homeRoomList"></datalist>
       <div class="home-dialog-actions">

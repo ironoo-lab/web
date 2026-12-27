@@ -9,7 +9,7 @@
  * damit Besucher garantiert die neue Version bekommen.
  */
 const CACHE_PREFIX = "ironoo-frame-studio-";
-const CACHE_VERSION = "v13";
+const CACHE_VERSION = "v14";
 const SHELL_CACHE = `${CACHE_PREFIX}shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}runtime-${CACHE_VERSION}`;
 
@@ -35,8 +35,8 @@ const APP_SHELL = [
   "./studio-tools.js?v=1",
   "./studio-help.js?v=1",
   "./studio.css?v=1",
-  "./home.css?v=3",
-  "./home.js?v=3",
+  "./home.css?v=4",
+  "./home.js?v=4",
   "./legal.html",
   "./legal.css",
   "./manifest.json",
