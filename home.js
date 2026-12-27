@@ -54,13 +54,7 @@
     const art = document.createElement("div"); art.className = "home-art";
     art.setAttribute("aria-hidden", "true");
     if (type === "Bilderrahmen") {
-      const matrix = document.createElement("div"); matrix.className = "home-matrix";
-      for (let i = 0; i < 64; i++) {
-        const pixel = document.createElement("i");
-        const x = i % 8, y = Math.floor(i / 8);
-        pixel.style.setProperty("--pixel", `hsl(${175 + x * 12 + y * 5} 90% ${34 + ((x + y) % 4) * 9}%)`);
-        matrix.append(pixel);
-      }
+      const matrix = document.createElement("div"); matrix.className = "home-matrix hero-pixels";
       art.append(matrix);
     } else {
       const symbol = document.createElement("span");

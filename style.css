@@ -994,8 +994,6 @@ main[data-active-page="gallery"] { grid-template-columns: minmax(0,1fr); }
 .quick-action strong { font-size: 11px; }
 .quick-action small { margin-top: 3px; color: var(--muted); font-size: 9px; }
 .quick-action > .icon { color: var(--muted); }
-.future-device { display: flex; align-items: center; gap: 9px; margin-top: 10px; padding: 12px; border: 1px dashed var(--line); border-radius: 11px; color: var(--muted); font-size: 10px; }
-.future-device small { margin-left: auto; font-size: 9px; }
 .editor-card .card-heading { margin-bottom: 12px; }
 .editor-tools { margin: 0; }
 .drawing-tools { display: flex; gap: 7px; overflow-x: auto; padding: 2px 1px 5px; scrollbar-width: none; }
@@ -1264,8 +1262,6 @@ footer { grid-column: 2; grid-row: 3; padding: 6px 2px 10px; }
   .hub-brightness { margin-top: 13px; }
   .hub-brightness input[type="range"] { height: 35px; }
   .hub-quick-card .card-heading h2 { font-size: 16px; }
-  .future-device { flex-wrap: wrap; }
-  .future-device small { width: 100%; margin-left: 17px; }
   .control-tabs { margin-bottom: 11px; }
   .control-tab { min-height: 42px; padding: 5px 2px; font-size: 9px; }
   .preset-card { flex-basis: 82px; min-height: 96px; }
