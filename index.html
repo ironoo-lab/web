@@ -18,11 +18,13 @@
   <link rel="preload" as="image" href="assets/ironoo-logo.png">
   <link rel="stylesheet" href="style.css?v=7">
   <link rel="stylesheet" href="studio.css?v=1">
+  <link rel="stylesheet" href="home.css?v=1">
   <script defer src="vendor/jsQR.js"></script>
   <script defer src="security-protocol.js?v=1"></script>
   <script defer src="studio-tools.js?v=1"></script>
   <script defer src="studio-help.js?v=1"></script>
   <script defer src="app.js?v=9"></script>
+  <script defer src="home.js?v=1"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -34,6 +36,7 @@
       <button class="nav-tab" type="button" data-page-tab="system"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.9h-2.8l-.3-1.9a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.9h2.8l.3 1.9a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/></svg><span>System</span></button>
     </nav>
     <header class="topbar">
+      <div class="workspace-crumb" aria-hidden="true"><span>IRONOO HOME</span><i>›</i><strong id="workspaceTitle">Geräte</strong></div>
       <a class="brand" href="#" aria-label="Ironoo Frame Studio">
         <span class="brand-mark" aria-hidden="true">
           <img src="assets/ironoo-logo.png" alt="">
@@ -44,7 +47,37 @@
     </header>
 
     <main id="appMain" data-active-page="devices">
+      <section class="home-dashboard" data-page="devices" aria-labelledby="homeTitle">
+        <div class="home-hero">
+          <div>
+            <p class="home-eyebrow"><span class="home-dot"></span> IRONOO HOME</p>
+            <h1 id="homeTitle">Dein Smart Home</h1>
+            <p>Geräte, Räume und Szenen an einem Ort.</p>
+          </div>
+          <div class="home-hero-art" aria-hidden="true"><div class="hero-frame"><div class="hero-pixels"></div></div></div>
+          <button type="button" class="home-primary" id="homeAdd">＋ Gerät vormerken</button>
+        </div>
+        <div class="home-stats" aria-label="Übersicht">
+          <div><small>Geräte</small><strong id="homeCount">1</strong></div>
+          <div><small>Räume</small><strong id="homeRooms">1</strong></div>
+          <div><small>Favoriten</small><strong id="homeFavorites">0</strong></div>
+        </div>
+        <div class="home-section-heading">
+          <div><p class="home-eyebrow">ÜBERSICHT</p><h2>Meine Geräte</h2></div>
+          <label>Raum <select id="homeRoom"><option value="">Alle Räume</option></select></label>
+          <label class="home-check"><input id="homeOnlyFavorites" type="checkbox"> Favoriten</label>
+        </div>
+        <div class="home-grid" id="homeGrid"></div>
+        <p id="homeEmpty" class="home-muted" hidden>Für diesen Filter sind keine Geräte vorhanden.</p>
+        <div class="home-section-heading">
+          <div><p class="home-eyebrow">SCHNELLZUGRIFF</p><h2>Szenen für den Rahmen</h2></div>
+        </div>
+        <div class="home-scenes" id="homeScenes"></div>
+        <p class="home-muted" id="homeMessage" role="status" aria-live="polite"></p>
+      </section>
       <section class="card hub-device-card" data-page="devices" aria-labelledby="hubTitle">
+        <button type="button" class="home-back" id="homeBack">← Zur Geräteübersicht</button>
+        <label class="home-frame-room">Raum <input id="homeFrameRoom" list="homeRoomList" maxlength="40" value="Wohnzimmer"></label>
         <div class="card-heading">
           <div><p class="eyebrow">DEINE GERÄTE</p><h1 id="hubTitle">Smart Home</h1></div>
           <button class="hub-status offline" id="hubStatus" type="button" aria-label="Verbindungsstatus und Fehlerhilfe öffnen"><i></i><span>Nicht verbunden</span></button>
@@ -69,8 +102,7 @@
       <section class="card hub-quick-card" data-page="devices" aria-labelledby="quickTitle">
         <div class="card-heading"><div><p class="eyebrow">SCHNELLZUGRIFF</p><h2 id="quickTitle">Dein nächster Schritt</h2></div></div>
         <button class="quick-action" id="btnOpenStudio" type="button"><span class="quick-action-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/></svg></span><span><strong>Im Studio gestalten</strong><small>Pixel malen, Animationen und Upload</small></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
-        <button class="quick-action" id="btnAddDevice" type="button"><span class="quick-action-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span><strong>Gerät hinzufügen</strong><small>WLAN, Bluetooth oder Setup-Portal</small></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
-        <div class="future-device"><span class="status-led searching"></span><span>Weitere Ironoo-Geräte</span><small>Bereit für zukünftige Produkte</small></div>
+        <button class="quick-action" id="btnAddDevice" type="button"><span class="quick-action-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span><strong>Rahmen verbinden</strong><small>Zur vorhandenen Geräteeinrichtung</small></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
       </section>
 
       <section class="card preview-card" data-page="studio" aria-labelledby="previewTitle">
@@ -369,6 +401,21 @@
     <footer>IRONOO FRAME STUDIO <span>64 × 64 <i>·</i> OFFLINE FIRST</span></footer>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
+  <dialog id="homeDeviceDialog" class="home-dialog" aria-labelledby="homeDialogTitle">
+    <form id="homeDeviceForm">
+      <h2 id="homeDialogTitle">Gerät vormerken</h2>
+      <p class="home-muted">Der Eintrag wird lokal in deiner Übersicht gespeichert.</p>
+      <label>Name <input id="homeDeviceName" required maxlength="60" placeholder="z. B. Leselampe"></label>
+      <label>Typ <select id="homeDeviceType"><option>Lampe</option><option>Steckdose</option><option>Sensor</option><option>Lautsprecher</option><option>Sonstiges</option></select></label>
+      <label>Raum <input id="homeDeviceRoom" required maxlength="40" list="homeRoomList" value="Wohnzimmer"></label>
+      <datalist id="homeRoomList"></datalist>
+      <div class="home-dialog-actions">
+        <button type="button" id="homeRemove" hidden>Eintrag entfernen</button>
+        <button type="button" id="homeCancel">Abbrechen</button>
+        <button type="submit" class="home-primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
   <dialog class="upload-dialog" id="uploadDialog" aria-labelledby="uploadTitle">
     <div class="upload-dialog-card">
       <div class="card-heading"><div><p class="eyebrow">SMART-UPLOAD</p><h2 id="uploadTitle">Bild vorbereiten</h2></div><button class="icon-button" id="btnCloseUpload" type="button" aria-label="Vorschau schließen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button></div>
