@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050507">
+  <meta name="description" content="Ironoo: LED-Bilderrahmen mit 64 × 64 RGB-Pixeln für eigene Pixelbilder und Animationen. Gestaltet im Browser.">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; frame-src 'none'">
+  <title>Ironoo – LED-Bilderrahmen mit 64 × 64 Pixeln</title>
+  <link rel="icon" type="image/svg+xml" href="assets/ironoo-app-icon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/ironoo-favicon-32.png">
+  <link rel="stylesheet" href="produkt.css?v=1">
+  <script defer src="produkt.js?v=1"></script>
+</head>
+<body>
+  <a class="skip" href="#inhalt">Zum Inhalt</a>
+
+  <header class="bar">
+    <a class="brand" href="#top">Ironoo</a>
+    <nav aria-label="Abschnitte">
+      <a href="#aufbau">Aufbau</a>
+      <a href="#licht">Licht</a>
+      <a href="#daten">Daten</a>
+    </nav>
+    <a class="pill small" href="index.html">Studio öffnen</a>
+  </header>
+
+  <main id="inhalt">
+    <section class="hero" id="top">
+      <div class="hero-copy">
+        <h1>4.096 Pixel für deine Wand.</h1>
+        <p class="lead">Ein LED-Bilderrahmen mit 64 × 64 Pixeln, den du im Browser gestaltest.</p>
+        <a class="pill" href="index.html">Studio öffnen</a>
+      </div>
+
+      <div class="stage">
+        <canvas class="spill far" id="spillFar" width="8" height="8" aria-hidden="true"></canvas>
+        <canvas class="spill near" id="spillNear" width="16" height="16" aria-hidden="true"></canvas>
+        <div class="device">
+          <canvas id="hero" role="img" aria-label="Simulierte LED-Matrix mit 64 mal 64 Pixeln"></canvas>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="scenes" role="group" aria-label="Lichtszene">
+          <button type="button" data-scene="white" aria-pressed="false">Studio Weiß 4000K</button>
+          <button type="button" data-scene="aurora" aria-pressed="true">Aurora</button>
+          <button type="button" data-scene="amber" aria-pressed="false">Cyber Amber</button>
+          <button type="button" data-scene="pulse" aria-pressed="false">Musik-Puls</button>
+        </div>
+        <button type="button" class="pause" id="pause">Animation anhalten</button>
+        <p class="note">Simulation im Browser. Der Rahmen ist ein Prototyp und noch nicht im Verkauf.</p>
+      </div>
+    </section>
+
+    <section class="block" id="aufbau">
+      <h2>Nah dran sind es Punkte. Von der Couch ein Bild.</h2>
+      <div class="bento">
+        <article class="card pitch">
+          <canvas id="macro" aria-hidden="true"></canvas>
+          <div class="pitch-copy">
+            <p class="figure">3 mm</p>
+            <h3>von Pixel zu Pixel</h3>
+            <p>4.096 RGB-LEDs auf 192 × 192 mm. Jede einzeln ansteuerbar, jede aus Rot, Grün und Blau gemischt.</p>
+          </div>
+        </article>
+
+        <article class="card frames">
+          <div class="frames-copy">
+            <p class="figure">120</p>
+            <div>
+              <h3>Bilder pro Animation</h3>
+              <p>Tempo von 40 bis 1.000 ms pro Bild. Das sind bis zu 25 Bilder pro Sekunde.</p>
+            </div>
+          </div>
+          <canvas id="strip" aria-hidden="true"></canvas>
+        </article>
+
+        <article class="card photo">
+          <h3 class="statement">Foto rein.<br>64 × 64 raus.</h3>
+          <p>Das Studio rechnet Bilder direkt im Browser um. Oder du zeichnest Pixel für Pixel. Deine Galerie bleibt auf deinem Gerät.</p>
+        </article>
+
+        <article class="card lock">
+          <canvas id="pin" aria-hidden="true"></canvas>
+          <h3>Gekoppelt per QR-Code und PIN</h3>
+          <p>Danach sind Bilder und Befehle mit AES-256-GCM verschlüsselt. Nach drei falschen PINs sperrt der Rahmen für 60 Sekunden.</p>
+        </article>
+
+        <article class="card room">
+          <div class="room-copy">
+            <h3 class="statement">Der Streifen zieht mit.</h3>
+            <p>Govee-Streifen übernehmen die mittlere Farbe deines Motivs im Studio, etwa alle 2,5 Sekunden. Dafür läuft ein kleiner Dienst auf deinem PC.</p>
+          </div>
+          <canvas id="govee" aria-hidden="true"></canvas>
+        </article>
+      </div>
+    </section>
+
+    <section class="block light" id="licht">
+      <div class="light-stage">
+        <canvas class="spill far" id="sunFar" width="8" height="8" aria-hidden="true"></canvas>
+        <div class="device"><canvas id="sun" role="img" aria-label="Simulierte LED-Matrix: Sonne über dem Meer, passend zu den Reglern"></canvas></div>
+      </div>
+      <div class="light-panel">
+        <h2>Vom Abendrot bis Mittag.</h2>
+        <p class="lead">Schieb die Sonne hoch und sieh, was das Licht mit der Wand macht.</p>
+        <div class="slider">
+          <label for="kelvin">Farbtemperatur</label><output id="kelvinOut" for="kelvin">2.700 K</output>
+          <input type="range" id="kelvin" min="2000" max="6500" step="50" value="2700">
+        </div>
+        <div class="slider">
+          <label for="level">Helligkeit</label><output id="levelOut" for="level">96 von 255</output>
+          <input type="range" id="level" min="4" max="255" value="96">
+        </div>
+        <p class="note">Die Helligkeit reicht wie in der Firmware von 4 bis 255, der Startwert ist 96. Die Farbtemperatur färbt hier nur das Motiv.</p>
+      </div>
+    </section>
+
+    <section class="block specs" id="daten">
+      <h2>Technische Daten</h2>
+      <p class="lead">Stand: Prototyp mit Platine Rev. 6. Werte können sich noch ändern.</p>
+      <dl>
+        <div><dt>Anzeige</dt><dd>64 × 64 RGB-LEDs, 4.096 Pixel<span>Panelklasse P3, HUB75E, 1/32-Scan</span></dd></div>
+        <div><dt>Maße</dt><dd>192 × 192 mm<span>Nur das Panel, ohne Rahmen</span></dd></div>
+        <div><dt>Bildformat</dt><dd>24 Bit pro Pixel, 16,8 Mio. Farbwerte<span>Bis 120 Bilder pro Animation, 40 bis 1.000 ms pro Bild</span></dd></div>
+        <div><dt>Steuerung</dt><dd>ESP32-S3<span>Das letzte Motiv bleibt im Rahmen gespeichert</span></dd></div>
+        <div><dt>Stromversorgung</dt><dd>5 V Gleichspannung<span>Planungswert bis 4 A für das Panel</span></dd></div>
+        <div><dt>Konnektivität</dt><dd>WLAN und Bluetooth LE<span>Anschlüsse für microSD, I²C und UART auf der Platine</span></dd></div>
+        <div><dt>Sicherheit</dt><dd>ECDH P-256, AES-256-GCM<span>Kopplung mit QR-Code und 4-stelliger PIN</span></dd></div>
+        <div><dt>Studio</dt><dd>Läuft im Browser, ohne Konto<span>Koppeln über die öffentliche Seite mit Chrome oder Edge</span></dd></div>
+      </dl>
+    </section>
+  </main>
+
+  <footer>
+    <span>Ironoo</span>
+    <nav aria-label="Rechtliches">
+      <a href="legal.html#impressum">Impressum</a>
+      <a href="legal.html#datenschutz">Datenschutz</a>
+      <a href="legal.html#hardware">Hardware-Hinweise</a>
+    </nav>
+  </footer>
+</body>
+</html>

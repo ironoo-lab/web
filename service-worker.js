@@ -9,7 +9,7 @@
  * damit Besucher garantiert die neue Version bekommen.
  */
 const CACHE_PREFIX = "ironoo-frame-studio-";
-const CACHE_VERSION = "v23";
+const CACHE_VERSION = "v24";
 const SHELL_CACHE = `${CACHE_PREFIX}shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}runtime-${CACHE_VERSION}`;
 
@@ -37,6 +37,9 @@ const APP_SHELL = [
   "./home.js?v=6",
   "./govee.js?v=1",
   "./polish.js?v=4",
+  "./produkt.html",
+  "./produkt.css?v=1",
+  "./produkt.js?v=1",
   "./legal.html",
   "./legal.css",
   "./manifest.json",
@@ -123,7 +126,8 @@ const putInCache = async (cacheName, key, response, { trim = false } = {}) => {
   if (!isCacheable(response)) return;
   const headers = new Headers(response.headers);
   headers.set("sw-cached-at", String(Date.now()));
-  const stamped = new Response(response.body, {
+  // Kopie cachen: das Original geht noch an die Seite.
+  const stamped = new Response(response.clone().body, {
     status: response.status,
     statusText: response.statusText,
     headers,

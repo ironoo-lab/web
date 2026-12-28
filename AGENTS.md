@@ -7,6 +7,7 @@
 - `app.js` verwaltet Editorzustand, Vorschau und Galerie.
 - `studio-tools.js` enthält Zusatzwerkzeuge, Paletten und Timeline-Aktionen.
 - `studio-help.js` enthält das lokale Fehlerhandbuch.
+- `produkt.html`, `produkt.css` und `produkt.js` bilden die eigenständige Produktseite. Dort nur Werte nennen, die in Firmware oder Platinen-Unterlagen belegt sind.
 - `legal.html` und `legal.css` enthalten die Rechtstexte und deren Darstellung.
 - `STUDIO_GUIDE.md` beschreibt die Bedienung und Erweiterung.
 - `service-worker.js` verwaltet den Offline-Dateicache. Bei Änderungen an App-Dateien die zugehörigen Versionsverweise beachten.
