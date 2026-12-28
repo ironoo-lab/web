@@ -34,8 +34,8 @@ node Firmware/esp32-sim/esp32-simulator.js
 node --test Firmware/esp32-sim/esp32-simulator.test.js
 ```
 
-In der App unter **System → Geräteadresse** `http://127.0.0.1:3000`
-eintragen, dann **Gerät suchen** wählen. Das verbindet die Oberfläche mit dem
+In der App **Rahmen verbinden** öffnen, unter **Adresse selbst eingeben**
+`http://127.0.0.1:3000` eintragen, dann **Suchen** wählen. Das verbindet die Oberfläche mit dem
 lokalen Simulator; ein echter Frame oder Funkhardware ist dafür nicht nötig.
 Ist Port 3000 bereits belegt, den Simulator mit
 `$env:PIXEL_FRAME_SIM_PORT=3001` starten und in der App
@@ -43,6 +43,24 @@ Ist Port 3000 bereits belegt, den Simulator mit
 Bei einem anderen Website-Port muss der Simulator außerdem vor dem Start mit
 `$env:PIXEL_FRAME_SIM_ORIGIN='http://127.0.0.1:<Website-Port>'` auf genau
 diesen lokalen App-Origin eingestellt werden.
+
+## Kopplung
+
+**Rahmen verbinden** führt durch drei Schritte: Finden, QR-Code scannen, PIN
+eingeben. Ohne Kamera geht auch ein Foto des QR-Codes. Wer im Studio auf
+**Auf Rahmen senden** tippt, ohne verbunden zu sein, landet im selben Ablauf;
+das Motiv wird danach von selbst gesendet.
+
+Die veröffentlichte Seite läuft über HTTPS, der Rahmen über HTTP im Heimnetz.
+Das erlauben nur aktuelle Versionen von Chrome und Edge (Computer, Android),
+nachdem der Zugriff aufs lokale Netzwerk zugelassen wurde. Safari sowie iPhone
+und iPad blockieren ihn.
+
+`security-protocol.js` muss ohne Node laufen. Prüfen mit:
+
+```powershell
+node --test Website/security-protocol.test.cjs
+```
 
 ## Sicherheit und Datenschutz
 

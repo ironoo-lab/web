@@ -36,6 +36,7 @@
   const onionContext = onionCanvas.getContext("2d");
   const glowCanvas = document.getElementById("glowCanvas");
   const glowContext = glowCanvas.getContext("2d");
+  const ambientContext = document.getElementById("ambientCanvas").getContext("2d", { willReadFrequently: true });
   const $ = (id) => document.getElementById(id);
 
   // Laufender Editorzustand: jeder Animationsframe enthält genau 4096 Hexfarben.
@@ -101,12 +102,12 @@
     STATE.revision += 1;
     const status = $("transferStatus");
     if (status.dataset.state !== "success" && status.dataset.state !== "error") return;
-    status.textContent = "Änderungen sind nur lokal – sende erneut, um den Rahmen zu aktualisieren.";
+    status.textContent = "Geändert, noch nicht gesendet";
     status.dataset.state = "";
     const button = $("btnUploadFrame");
     button.classList.remove("is-success");
     button.querySelector(".icon").innerHTML = '<path d="M7 17 17 7M7 7h10v10"/>';
-    button.querySelector("span").textContent = "Auf Bilderrahmen senden";
+    button.querySelector("span").textContent = "Auf Rahmen senden";
   }
 
   // Zeichnet nur die betroffenen Pixel; Vollbild-Rendering bleibt Bulk-Änderungen vorbehalten.
@@ -151,7 +152,20 @@
         this.renderGlow();
       });
     },
+    // Das Motiv beleuchtet die Wand hinter dem Rahmen; dunkle Pixel bleiben durchsichtig.
+    renderAmbient() {
+      ambientContext.clearRect(0, 0, 16, 16);
+      ambientContext.drawImage(canvas, 0, 0, 16, 16);
+      const image = ambientContext.getImageData(0, 0, 16, 16);
+      for (let i = 0; i < image.data.length; i += 4) {
+        const peak = Math.max(image.data[i], image.data[i + 1], image.data[i + 2]);
+        for (let c = 0; c < 3; c += 1) image.data[i + c] = peak ? image.data[i + c] / peak * 255 : 0;
+        image.data[i + 3] = peak;
+      }
+      ambientContext.putImageData(image, 0, 0);
+    },
     renderGlow(colors = STATE.frames[STATE.frameIndex]) {
+      this.renderAmbient();
       const scale = 4;
       const inset = (glowCanvas.width - CONFIG.width * scale) / 2;
       glowContext.clearRect(0, 0, glowCanvas.width, glowCanvas.height);
@@ -407,7 +421,7 @@
   };
 
   // Galerie bleibt lokal nutzbar und akzeptiert zusätzlich gespeicherte Animationen.
-  function loadGalleryItem(item) {
+  function loadGalleryItem(item, thumb) {
     markLocalChanges();
     stopAnimation();
     STATE.sourceImage = null;
@@ -418,7 +432,7 @@
     renderFrameStrip();
     COLOR_ENGINE.renderFrame();
     updateMetaInfo();
-    navigateTo("studio");
+    navigateTo("studio", true, thumb);
     showMessage(`„${item.name}“ geöffnet.`);
   }
 
@@ -483,7 +497,7 @@
       if (!STATE.gallery.length) {
         const empty = document.createElement("p");
         empty.className = "empty-gallery";
-        empty.textContent = "Deine gespeicherten Motive erscheinen hier.";
+        empty.textContent = "Noch leer. Tippe im Studio auf „Speichern“, dann liegt dein Motiv hier.";
         grid.appendChild(empty);
         return;
       }
@@ -500,7 +514,7 @@
           image.data.set([red, green, blue, 255], pixelIndex * 4);
         });
         thumbContext.putImageData(image, 0, 0);
-        thumb.addEventListener("click", () => loadGalleryItem(item));
+        thumb.addEventListener("click", () => loadGalleryItem(item, thumb));
         const name = document.createElement("span");
         name.textContent = item.name;
         const actions = document.createElement("div");
@@ -509,7 +523,7 @@
         edit.type = "button";
         edit.className = "gallery-edit";
         edit.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/></svg>Bearbeiten';
-        edit.addEventListener("click", () => loadGalleryItem(item));
+        edit.addEventListener("click", () => loadGalleryItem(item, thumb));
         const send = document.createElement("button");
         send.type = "button";
         send.className = "gallery-send";
@@ -593,6 +607,22 @@
         transaction.onabort = () => reject(transaction.error || new Error("IRSC-Counter-Transaktion wurde abgebrochen."));
       });
     },
+    // Verschieben statt kopieren: Zwei Einträge mit demselben Schlüssel würden Nonces doppelt verwenden.
+    async move(from, to) {
+      const db = await this.open();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction("sessions", "readwrite");
+        const store = transaction.objectStore("sessions");
+        const request = store.get(from);
+        request.onsuccess = () => {
+          if (!request.result) return;
+          store.put({ ...request.result, address: to });
+          store.delete(from);
+        };
+        transaction.oncomplete = resolve;
+        transaction.onerror = transaction.onabort = () => reject(transaction.error || new Error("Geräteschlüssel konnte nicht übernommen werden."));
+      });
+    },
     async setResponseCounter(address, counter) {
       const db = await this.open();
       return new Promise((resolve, reject) => {
@@ -616,7 +646,7 @@
   };
 
   const SECURE_ERROR_HELP = {
-    SEC_ERR_01: "Pairing fehlgeschlagen. QR-Code und PIN erneut prüfen.",
+    SEC_ERR_01: "Die PIN stimmt nicht. Schau nochmal auf den Rahmen.",
     SEC_ERR_02: "Die sichere Sitzung ist ungültig. Gerät neu koppeln.",
     SEC_ERR_03: "Sicheres Paket ungültig. App und Firmware-Version prüfen.",
     SEC_ERR_04: "Wiederholung erkannt. Verbindung neu aufbauen.",
@@ -627,6 +657,17 @@
     SEC_ERR_09: "Pairing abgelaufen oder gesperrt. Gerät neu starten und erneut koppeln.",
     SEC_ERR_10: "Sicherer Gerätespeicher ist nicht verfügbar.",
   };
+
+  const SETUP_ADDRESS = "http://192.168.4.1";
+  const HOME_ADDRESS = "http://ironoo-frame.local";
+
+  // Chrome und Edge fragen vor dem ersten Zugriff aufs Heimnetz. Andere Browser kennen die Berechtigung nicht.
+  async function localNetworkPermission() {
+    for (const name of ["local-network", "local-network-access"]) {
+      try { return (await navigator.permissions.query({ name })).state; } catch { /* Name unbekannt */ }
+    }
+    return "unsupported";
+  }
 
   // Kommuniziert ausschließlich mit IRSC-Paketen; die Browser-CryptoKeys bleiben nicht exportierbar.
   const FRAME_API = {
@@ -679,7 +720,9 @@
     },
     async connect(base = $("deviceAddress").value, discoveryId = null) {
       const normalized = this.normalizeAddress(base);
-      const response = await this.probe(`${normalized}/api/status`);
+      // Solange der Browser nach der Freigabe fragt, darf die Anfrage nicht ablaufen.
+      const timeoutMs = await localNetworkPermission() === "prompt" ? 60000 : 2500;
+      const response = await this.probe(`${normalized}/api/status`, { timeoutMs });
       if (!response.ok) throw new Error(`Gerät antwortet mit HTTP ${response.status}.`);
       if (!(response.headers.get("content-type") || "").includes("application/json")) {
         throw new Error("Unter dieser Adresse wurde kein Ironoo-Frame gefunden.");
@@ -702,15 +745,15 @@
         updateHubBrightnessLabel();
       }
       if (typeof status.displayOn === "boolean") STATE.powerOn = status.displayOn;
-      $("deviceState").textContent = status.errorCode
-        ? `${status.errorCode} · ${status.errorCode === "E01" ? "WLAN einrichten" : status.errorCode === "E02" ? "Noch kein Bild gespeichert" : status.errorCode === "E04" ? "QR und PIN koppeln" : "Übertragung prüfen"}`
-        : status.paired ? "WLAN verbunden · Ende-zu-Ende-verschlüsselt" : "Gerät bereit · QR und PIN koppeln";
+      $("deviceState").textContent = !status.paired ? "Gefunden, aber noch nicht gekoppelt."
+        : { "": "Verbunden und verschlüsselt.", E01: "Verbunden, aber ohne WLAN.", E02: "Verbunden. Schick dein erstes Motiv." }[STATE.deviceErrorCode]
+          ?? `Verbunden. Der Rahmen meldet ${STATE.deviceErrorCode}, siehe Hilfe.`;
       this.setConnectionState(true);
       return status;
     },
     parsePairingQr(value) {
       const parts = value.split("|");
-      if (parts.length !== 4 || parts[0] !== "IR1" || !/^[0-9A-Fa-f:.-]{6,32}$/.test(parts[1])) {
+      if (parts.length !== 4 || parts[0] !== "IR1" || !/^[\w:.-]{6,32}$/.test(parts[1])) {
         throw new Error("QR-Code gehört nicht zu einem Ironoo-Gerät.");
       }
       const publicKey = IRSC_PROTOCOL.decodeBase64Url(parts[2]);
@@ -720,78 +763,13 @@
       }
       return { deviceId: parts[1], publicKey, pairingSecret };
     },
-    async scanDeviceQr() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error("Kamerazugriff erfordert HTTPS und einen Browser mit Kamera-API.");
-      }
-      if (!window.jsQR) throw new Error("Der lokale QR-Decoder konnte nicht geladen werden.");
-      const dialog = $("pairQrDialog");
-      const video = $("pairQrVideo");
-      const status = $("pairQrStatus");
-      const cancel = $("btnCancelPairQr");
-      const canvas = document.createElement("canvas");
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      let stream;
-      let animationFrame = 0;
-      dialog.showModal();
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } },
-          audio: false,
-        });
-        video.srcObject = stream;
-        await video.play();
-        return await new Promise((resolve, reject) => {
-          const stop = (error, identity) => {
-            cancel.removeEventListener("click", onCancel);
-            window.cancelAnimationFrame(animationFrame);
-            if (stream) stream.getTracks().forEach((track) => track.stop());
-            video.srcObject = null;
-            if (dialog.open) dialog.close();
-            if (error) reject(error);
-            else resolve(identity);
-          };
-          const onCancel = () => stop(new Error("QR-Scan abgebrochen."));
-          const scan = () => {
-            if (!dialog.open) {
-              stop(new Error("QR-Scan abgebrochen."));
-              return;
-            }
-            if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-              canvas.width = video.videoWidth;
-              canvas.height = video.videoHeight;
-              context.drawImage(video, 0, 0, canvas.width, canvas.height);
-              const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-              const result = window.jsQR(pixels.data, pixels.width, pixels.height, {
-                inversionAttempts: "attemptBoth",
-              });
-              if (result) {
-                try {
-                  stop(null, this.parsePairingQr(result.data));
-                } catch (error) {
-                  status.textContent = error.message;
-                }
-                return;
-              }
-            }
-            animationFrame = window.requestAnimationFrame(scan);
-          };
-          cancel.addEventListener("click", onCancel, { once: true });
-          scan();
-        });
-      } catch (error) {
-        if (stream) stream.getTracks().forEach((track) => track.stop());
-        if (dialog.open) dialog.close();
-        throw error;
-      }
-    },
     async pair() {
       const code = $("pairingCode").value.trim();
       if (!/^\d{4}$/.test(code)) throw new Error("Der Kopplungs-PIN muss genau 4 Ziffern haben.");
       const normalized = this.normalizeAddress($("deviceAddress").value);
       this.base = normalized;
-      this.pairingIdentity = this.pairingIdentity || await this.scanDeviceQr();
       const identity = this.pairingIdentity;
+      if (!identity) throw new Error("Scanne zuerst den QR-Code.");
       const keyPair = await crypto.subtle.generateKey(
         { name: "ECDH", namedCurve: "P-256" },
         true,
@@ -850,64 +828,53 @@
       this.pairingIdentity = null;
       $("deviceAddress").value = normalized;
       $("pairingCode").value = "";
-      await this.connect(normalized);
+      return this.connect(normalized);
     },
     setConnectionState(online) {
-      const badge = $("connectionBadge");
-      badge.textContent = online ? "Verbunden" : "Nicht verbunden";
-      badge.classList.toggle("online", online);
-      badge.classList.toggle("offline", !online);
-      $("hubStatus").classList.toggle("online", online);
-      $("hubStatus").classList.toggle("offline", !online);
-      $("hubStatus").classList.remove("searching");
-      $("hubStatus").classList.toggle("error", Boolean(online && STATE.deviceErrorCode));
-      $("hubStatus").querySelector("span").textContent = online
-        ? (STATE.deviceErrorCode ? `${STATE.deviceErrorCode} · Hilfe` : "Online")
-        : "Offline";
-      $("hubDeviceLed").classList.toggle("online", online && !STATE.deviceErrorCode);
-      $("hubDeviceLed").classList.toggle("error", Boolean(online && STATE.deviceErrorCode));
-      $("hubDeviceLed").classList.toggle("offline", !online);
-      $("hubDeviceLed").classList.remove("searching");
-      $("hubDeviceState").textContent = online
+      const secureReady = Boolean(online && this.session);
+      const problem = secureReady && !["", "E02"].includes(STATE.deviceErrorCode);
+      document.documentElement.dataset.frame = secureReady ? "ready" : "offline";
+      const chip = $("hubStatus");
+      chip.className = `status-chip ${problem ? "error" : secureReady ? "online" : "offline"}`;
+      chip.querySelector("span").textContent = problem ? `Fehler ${STATE.deviceErrorCode}`
+        : secureReady ? "Verbunden" : online ? "Nicht gekoppelt" : "Nicht verbunden";
+      $("hubDeviceState").textContent = secureReady
         ? $("deviceState").textContent
-        : "Verbinde dich mit deinem Rahmen, um ihn hier zu steuern.";
+        : "Verbinde deinen Rahmen, dann steuerst du ihn hier.";
       const powerButton = $("btnHubPower");
-      const secureReady = Boolean(this.session);
-      powerButton.disabled = !online || !this.base || !secureReady;
-      $("hubBrightness").disabled = !online || !this.base || !secureReady;
+      powerButton.disabled = !secureReady || !this.base;
+      $("hubBrightness").disabled = !secureReady || !this.base;
       powerButton.setAttribute("aria-pressed", String(STATE.powerOn));
       powerButton.querySelector("span").textContent = STATE.powerOn ? "Ausschalten" : "Einschalten";
+      document.documentElement.dataset.power = !secureReady || STATE.powerOn ? "on" : "off";
     },
     async checkConnection() {
       const discoveryId = ++this.discoveryId;
-      let pairingNeeded = false;
+      this.boundElsewhere = false;
       $("hubStatus").classList.add("searching");
       $("hubStatus").querySelector("span").textContent = "Suche …";
-      $("hubDeviceLed").classList.add("searching");
       const saved = localStorage.getItem(CONFIG.deviceKey);
       const candidates = [...new Set([
         $("deviceAddress").value.trim(),
         saved,
-        "http://ironoo-frame.local",
-        "http://192.168.4.1",
+        HOME_ADDRESS,
+        SETUP_ADDRESS,
       ].filter(Boolean))];
       for (const candidate of candidates) {
         if (discoveryId !== this.discoveryId) return false;
         try {
-          await this.connect(candidate, discoveryId);
-          if (discoveryId !== this.discoveryId) return false;
-          return true;
+          const status = await this.connect(candidate, discoveryId);
+          return discoveryId === this.discoveryId ? status : false;
         } catch (error) {
           if (discoveryId !== this.discoveryId) return false;
-          if (error.status === 401) pairingNeeded = true;
+          if (error.status === 401) this.boundElsewhere = true;
         }
       }
       if (discoveryId !== this.discoveryId) return false;
       this.setConnectionState(false);
-      $("deviceState").textContent = pairingNeeded
-        ? "Gerät gefunden · QR und PIN prüfen"
-        : "Nicht gefunden · WLAN oder Bluetooth verbinden";
-      $("hubDeviceLed").classList.remove("searching");
+      $("deviceState").textContent = this.boundElsewhere
+        ? "Gefunden, aber mit einem anderen Browser gekoppelt."
+        : "Rahmen nicht gefunden.";
       return false;
     },
     async exchangeBle(packet, messageType) {
@@ -1004,18 +971,18 @@
       return result;
     },
     async setPower(enabled) {
-      if (!this.base || !this.session) throw new Error("Kopple den Bilderrahmen zuerst sicher mit QR und PIN.");
+      if (!this.base || !this.session) throw new Error("Verbinde zuerst deinen Rahmen.");
       const result = await this.sendSecure(2, { command: "display", on: enabled });
       STATE.powerOn = result.displayOn === true;
       this.setConnectionState(true);
       showMessage(enabled ? "Bilderrahmen eingeschaltet." : "Bilderrahmen in den Ruhemodus versetzt.", true);
     },
     async setBrightness(value) {
-      if (!this.base || !this.session) throw new Error("Kopple den Bilderrahmen zuerst sicher mit QR und PIN.");
+      if (!this.base || !this.session) throw new Error("Verbinde zuerst deinen Rahmen.");
       await this.sendSecure(2, { command: "settings", settings: { brightness: Number(value) } });
     },
     async upload(frames = STATE.frames) {
-      $("transferStatus").textContent = "PXF2 wird verschlüsselt …";
+      $("transferStatus").textContent = "Wird gesendet …";
       $("transferStatus").dataset.state = "sending";
       await this.sendSecure(2, {
         command: "settings",
@@ -1026,20 +993,20 @@
       });
       await this.sendSecure(1, new Uint8Array(await PXF_PROTOCOL.encode(frames).arrayBuffer()));
       STATE.deviceErrorCode = "";
-      $("transferStatus").textContent = "Aktiv · verschlüsseltes Motiv gespeichert.";
+      $("transferStatus").textContent = "Auf dem Rahmen";
       $("transferStatus").dataset.state = "success";
       this.setConnectionState(true);
-      showMessage("Motiv Ende-zu-Ende-verschlüsselt gespeichert.", true);
+      showMessage("Dein Motiv ist auf dem Rahmen.", true);
     },
     async test() {
       await this.sendSecure(2, { command: "test" });
-      showMessage("Verschlüsselter LED-Test an den Bilderrahmen gesendet.", true);
+      showMessage("LED-Test gestartet.", true);
     },
     async scanWifi() {
       const candidates = [...new Set([
         $("deviceAddress").value.trim(),
         localStorage.getItem(CONFIG.deviceKey),
-        "http://192.168.4.1",
+        SETUP_ADDRESS,
       ].filter(Boolean))];
       let lastError;
       for (const candidate of candidates) {
@@ -1050,13 +1017,7 @@
             if (!response.ok) throw new Error(`WLAN-Suche antwortet mit HTTP ${response.status}.`);
             const data = await response.json();
             if (data.error) throw new Error(data.error);
-            const list = $("wifiNetworks");
-            list.replaceChildren(new Option("WLAN auswählen …", ""));
-            for (const network of data.networks || []) {
-              list.add(new Option(`${network.ssid} (${network.rssi} dBm)${network.open ? " · offen" : ""}`, network.ssid));
-            }
-            list.hidden = false;
-            if (!(data.networks || []).length) showMessage("Keine WLAN-Netze gefunden. Prüfe, ob du mit Ironoo-Frame-Setup verbunden bist.");
+            $("wifiNetworks").replaceChildren(...(data.networks || []).map((network) => new Option("", network.ssid)));
             return;
           } catch (error) {
             lastError = error;
@@ -1070,14 +1031,21 @@
           (password.length > 0 && password.length < 8)) {
         throw new Error("SSID oder WLAN-Passwort hat eine ungültige Länge.");
       }
-      if (!this.bleUpload) throw new Error("Bluetooth zuerst über „Bluetooth“ verbinden, damit WLAN-Zugangsdaten nur über BLE übertragen werden.");
+      if (!this.bleUpload) throw new Error("Bluetooth ist nicht verbunden.");
       await this.sendSecure(3, { command: "wifi", ssid, password });
       $("wifiPassword").value = "";
+      // Nach dem Neustart ist der Rahmen im Heimnetz unter seinem Namen erreichbar, nicht mehr unter der Setup-Adresse.
+      if (this.deviceUrl() === SETUP_ADDRESS) {
+        await SECURE_STORE.move(SETUP_ADDRESS, HOME_ADDRESS);
+        this.base = HOME_ADDRESS;
+        $("deviceAddress").value = HOME_ADDRESS;
+        localStorage.setItem(CONFIG.deviceKey, HOME_ADDRESS);
+      }
     },
     async connectBluetooth() {
-      if (!navigator.bluetooth) throw new Error("Web Bluetooth ist in diesem Browser nicht verfügbar. Nutze einen unterstützten Browser auf HTTPS.");
+      if (!navigator.bluetooth) throw new Error("Dieser Browser kann kein Bluetooth. Nutze Chrome oder Edge am Computer oder auf Android.");
       if (!this.session) await this.loadSession(this.normalizeAddress($("deviceAddress").value));
-      if (!this.session) throw new Error("Bluetooth ist erst nach QR- und PIN-Pairing verfügbar.");
+      if (!this.session) throw new Error("Kopple den Rahmen zuerst über „Rahmen verbinden“.");
       const device = await navigator.bluetooth.requestDevice({
         filters: [{ namePrefix: "Ironoo" }],
         optionalServices: [BLE_CONFIG.service],
@@ -1104,7 +1072,8 @@
         throw error;
       }
       this.bleDevice = device;
-      $("deviceState").textContent = `Bluetooth Ende-zu-Ende-verschlüsselt${device.name ? ` · ${device.name}` : ""}`;
+      this.base = this.base || this.normalizeAddress($("deviceAddress").value);
+      $("deviceState").textContent = "Über Bluetooth verbunden und verschlüsselt.";
       STATE.deviceErrorCode = "";
       this.setConnectionState(true);
     },
@@ -1113,7 +1082,7 @@
   // Aktualisiert Status, Miniaturleiste und CSS-Overlays gezielt statt die ganze Oberfläche neu zu bauen.
   const UI_RENDER = {
     meta() {
-      $("metaInfo").textContent = `64 × 64 Pixel · ${STATE.frames.length} Frame${STATE.frames.length === 1 ? "" : "s"} · ${(PIXEL_COUNT * 3).toLocaleString("de-DE")} Bytes/Frame`;
+      $("metaInfo").textContent = `64 × 64 Pixel · ${STATE.frames.length} Bild${STATE.frames.length === 1 ? "" : "er"} · ${(PIXEL_COUNT * 3).toLocaleString("de-DE")} Bytes/Frame`;
       $("frameCount").textContent = String(STATE.frames.length);
     },
     strip() {
@@ -1266,7 +1235,7 @@
         rect(10, 9, 2, 4, "#18202a"); rect(21, 9, 2, 4, "#18202a");
       }
       for (let x = 10; x <= 22; x += 1) {
-        const smile = Math.round((phase === 3 ? 19 : 20) + 0.045 * (x - 16) ** 2);
+        const smile = Math.round((phase === 3 ? 21 : 22) - 0.045 * (x - 16) ** 2);
         if (phase === 1 || phase === 3) {
           if (smile < 24) put(x, smile, "#18202a");
         } else {
@@ -1362,7 +1331,7 @@
     cancelAnimationFrame(STATE.animationFrame);
     STATE.lastFrameTime = 0;
     UI_RENDER.onion();
-    $("btnPlay").innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 12 7-12 7V5Z"/></svg>Vorschau abspielen';
+    $("btnPlay").innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 12 7-12 7V5Z"/></svg>Abspielen';
     $("btnPlay").setAttribute("aria-pressed", "false");
   }
 
@@ -1377,12 +1346,12 @@
     if (navigator.vibrate) navigator.vibrate(duration);
   }
 
-  function navigateTo(page, tactile = true) {
+  // Der Rahmen (oder das angetippte Galeriebild) gleitet beim Seitenwechsel an seinen neuen Platz.
+  function navigateTo(page, animate = true, source = null) {
+    if (animate && page === $("appMain").dataset.activePage) return;
     const changePage = () => {
-      document.querySelectorAll("[data-page]").forEach((panel) => {
-        panel.hidden = panel.dataset.page !== page;
-        panel.classList.toggle("page-enter", !panel.hidden);
-      });
+      if (source) source.style.viewTransitionName = "";
+      document.querySelectorAll("[data-page]").forEach((panel) => { panel.hidden = panel.dataset.page !== page; });
       document.querySelectorAll("[data-page-tab]").forEach((tab) => {
         const active = tab.dataset.pageTab === page;
         tab.classList.toggle("active", active);
@@ -1390,24 +1359,22 @@
         else tab.removeAttribute("aria-current");
       });
       $("appMain").dataset.activePage = page;
-      $("appMain").scrollTop = 0;
-      window.setTimeout(() => {
-        document.querySelectorAll(".page-enter").forEach((panel) => panel.classList.remove("page-enter"));
-      }, 260);
-      if (tactile) haptic(8);
+      window.scrollTo(0, 0);
     };
-    changePage();
-    if (page === "studio") COLOR_ENGINE.renderFrame();
+    if (animate) haptic(8);
+    if (!animate || !document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      changePage();
+      return;
+    }
+    if (source) source.style.viewTransitionName = "frame";
+    document.startViewTransition(changePage).ready.catch(() => {});
   }
 
   document.querySelectorAll("[data-page-tab]").forEach((tab) => {
     tab.addEventListener("click", () => navigateTo(tab.dataset.pageTab));
   });
-  $("btnOpenStudio").addEventListener("click", () => navigateTo("studio"));
-  $("hubStatus").addEventListener("click", () => navigateTo("system"));
-  $("btnAddDevice").addEventListener("click", () => {
-    navigateTo("system");
-    window.setTimeout(() => $("btnFindDevice").focus({ preventScroll: true }), 120);
+  document.querySelectorAll("[data-open-studio]").forEach((button) => {
+    button.addEventListener("click", () => navigateTo("studio"));
   });
 
   const systemThemeQuery = window.matchMedia("(prefers-color-scheme: light)");
@@ -1416,13 +1383,13 @@
     const light = preference === "light" || (preference === "system" && systemThemeQuery.matches);
     document.documentElement.dataset.theme = light ? "light" : "dark";
     $("themePreference").value = preference;
-    document.querySelector('meta[name="theme-color"]').content = light ? "#f8fafc" : "#050505";
+    document.querySelector('meta[name="theme-color"]').content = light ? "#dfe2f1" : "#1b1932";
     document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content = light ? "default" : "black-translucent";
     if (persist) localStorage.setItem(THEME_KEY, preference);
   }
   $("themePreference").addEventListener("change", () => setTheme($("themePreference").value));
   const onSystemThemeChange = () => {
-    if (localStorage.getItem(THEME_KEY) === "system") setTheme("system", false);
+    if ((localStorage.getItem(THEME_KEY) || "system") === "system") setTheme("system", false);
   };
   if (systemThemeQuery.addEventListener) systemThemeQuery.addEventListener("change", onSystemThemeChange);
   else systemThemeQuery.addListener(onSystemThemeChange);
@@ -1436,7 +1403,7 @@
     status.dataset.state = isHttps ? "secure" : isLocalPreview ? "local" : "insecure";
     status.textContent = isHttps ? "Website über HTTPS verschlüsselt" : isLocalPreview ? "Lokale Vorschau (localhost)" : "Website-Verbindung nicht verschlüsselt";
     help.textContent = isHttps
-      ? "Die Verbindung zur Website ist verschlüsselt. Die lokale HTTP-Verbindung zum Bilderrahmen bleibt davon getrennt und ist nicht verschlüsselt."
+      ? "Zum Rahmen läuft die Verbindung über HTTP im Heimnetz. Die Inhalte sind trotzdem verschlüsselt."
       : isLocalPreview
         ? "localhost wird für Entwicklung als sicherer Kontext behandelt. Eine veröffentlichte Website sollte immer HTTPS verwenden."
         : "Öffne die Website nur über HTTPS und sende keine vertraulichen Daten über eine unverschlüsselte Verbindung.";
@@ -1964,8 +1931,8 @@
     bootContext.imageSmoothingEnabled = true;
     bootContext.imageSmoothingQuality = "high";
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const revealDuration = reducedMotion ? 180 : 1320;
-    const holdDuration = reducedMotion ? 120 : 520;
+    const revealDuration = reducedMotion ? 180 : 900;
+    const holdDuration = reducedMotion ? 120 : 250;
     const fadeDuration = reducedMotion ? 40 : 580;
     let startTime = 0;
 
@@ -2142,7 +2109,7 @@
     else {
       if (STATE.frames.length < 2) return showMessage("Für eine Animation mindestens zwei Frames anlegen.");
       STATE.playing = true; STATE.lastFrameTime = 0;
-      event.currentTarget.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM15 5h3v14h-3z"/></svg>Vorschau pausieren';
+      event.currentTarget.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM15 5h3v14h-3z"/></svg>Pause';
       event.currentTarget.setAttribute("aria-pressed", "true");
       STATE.animationFrame = requestAnimationFrame(animationLoop);
     }
@@ -2229,6 +2196,10 @@
   });
   async function sendFrames(frames = STATE.frames, sourceButton = null) {
     if (STATE.transferBusy) return;
+    if (document.documentElement.dataset.frame !== "ready") {
+      PAIRING.open(() => sendFrames(frames, sourceButton));
+      return;
+    }
     STATE.transferBusy = true;
     const revision = STATE.revision;
     const snapshot = frames.map((frame) => frame.slice());
@@ -2250,9 +2221,9 @@
       if (STATE.revision === revision) {
         button.classList.add("is-success");
         button.querySelector(".icon").innerHTML = '<path d="m5 12 4 4L19 6"/>';
-        label.textContent = "Aktiv · erneut senden";
+        label.textContent = "Gesendet";
       } else {
-        $("transferStatus").textContent = "Übertragen · Änderungen währenddessen sind noch lokal.";
+        $("transferStatus").textContent = "Gesendet. Neue Änderungen fehlen noch.";
         $("transferStatus").dataset.state = "";
       }
       if (sourceButton) {
@@ -2263,7 +2234,7 @@
       }
     }
     catch (error) {
-      $("transferStatus").textContent = `Fehler · ${error.message}`;
+      $("transferStatus").textContent = error.message;
       $("transferStatus").dataset.state = "error";
       if (sourceButton) {
         sourceButton.classList.remove("is-sending");
@@ -2277,84 +2248,241 @@
     } finally {
       button.disabled = false;
       button.classList.remove("is-sending");
-      if (!button.classList.contains("is-success")) label.textContent = "Auf Bilderrahmen senden";
+      if (!button.classList.contains("is-success")) label.textContent = "Auf Rahmen senden";
       if (sourceButton) sourceButton.disabled = false;
       STATE.transferBusy = false;
     }
   }
   $("btnUploadFrame").addEventListener("click", () => sendFrames());
-  $("deviceAddress").value = localStorage.getItem(CONFIG.deviceKey) || "http://ironoo-frame.local";
-  $("btnConnectDevice").addEventListener("click", async () => {
-    FRAME_API.cancelDiscovery();
+  $("deviceAddress").value = localStorage.getItem(CONFIG.deviceKey) || HOME_ADDRESS;
+
+  // Kopplungs-Assistent: suchen, QR scannen, PIN eingeben. Jeder Schritt startet den nächsten selbst.
+  const PAIRING = {
+    dialog: $("pairDialog"),
+    run: 0, // Jeder neue Schritt macht noch laufende ältere ungültig.
+    afterwards: null,
+    stream: null,
+    async open(afterwards = null) {
+      this.afterwards = afterwards;
+      if (!this.dialog.open) this.dialog.showModal();
+      await this.find();
+    },
+    show(step) {
+      this.stopCamera();
+      this.dialog.dataset.step = step;
+      this.dialog.querySelectorAll("[data-pair-step]").forEach((section) => { section.hidden = section.dataset.pairStep !== step; });
+      const position = Math.max(0, ["find", "scan", "pin", "wifi", "done"].indexOf(step));
+      this.dialog.querySelectorAll("[data-progress]").forEach((item, index) => {
+        item.classList.toggle("complete", index < position);
+        if (index === position) item.setAttribute("aria-current", "step");
+        else item.removeAttribute("aria-current");
+      });
+      this.dialog.querySelector(`[data-pair-step="${step}"] h3`).focus({ preventScroll: true });
+      return ++this.run;
+    },
+    async find() {
+      const run = this.show("find");
+      const permission = await localNetworkPermission();
+      $("pairAllowHint").hidden = permission !== "prompt";
+      const status = await FRAME_API.checkConnection();
+      if (run !== this.run) return;
+      if (status) {
+        if (status.paired) this.finish(status);
+        else this.scan();
+        return;
+      }
+      if (FRAME_API.boundElsewhere) { this.show("bound"); return; }
+      const denied = await localNetworkPermission() === "denied";
+      const blocked = permission === "unsupported" && location.protocol === "https:";
+      $("pairMissingReason").hidden = !denied && !blocked;
+      $("pairChecklist").hidden = denied || blocked;
+      $("pairMissingReason").textContent = denied
+        ? "Dein Browser blockiert den Zugriff aufs lokale Netzwerk. Tippe links neben der Adresszeile auf das Symbol, erlaube „Lokales Netzwerk“ und suche nochmal."
+        : "Dieser Browser lässt Webseiten nicht auf Geräte im Heimnetz zugreifen. Öffne Ironoo in einem aktuellen Chrome oder Edge am Computer oder auf Android.";
+      this.missing("Kein Rahmen gefunden");
+    },
+    missing(title) {
+      this.show("missing");
+      this.dialog.querySelector('[data-pair-step="missing"] h3').textContent = title;
+    },
+    async scan() {
+      const run = this.show("scan");
+      const status = $("pairQrStatus");
+      const video = $("pairQrVideo");
+      status.textContent = "Kamera startet …";
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        if (run !== this.run) { stream.getTracks().forEach((track) => track.stop()); return; }
+        this.stream = stream;
+        video.srcObject = stream;
+        await video.play();
+      } catch (error) {
+        if (run !== this.run) return;
+        console.error("Kamera nicht verfügbar:", error);
+        status.textContent = "Keine Kamera verfügbar oder nicht erlaubt. Fotografiere den QR-Code und wähle das Foto hier aus.";
+        return;
+      }
+      status.textContent = "Der Rahmen zeigt den QR-Code im Wechsel mit der PIN.";
+      const look = () => {
+        if (run !== this.run) return;
+        if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && this.read(video, video.videoWidth, video.videoHeight)) return;
+        window.requestAnimationFrame(look);
+      };
+      look();
+    },
+    // Liest einen QR-Code aus Kamera- oder Fotobild und geht bei Erfolg zur PIN weiter.
+    read(source, width, height) {
+      const scale = Math.min(1, 1200 / Math.max(width, height));
+      const image = document.createElement("canvas");
+      image.width = Math.round(width * scale);
+      image.height = Math.round(height * scale);
+      const imageContext = image.getContext("2d", { willReadFrequently: true });
+      imageContext.drawImage(source, 0, 0, image.width, image.height);
+      const pixels = imageContext.getImageData(0, 0, image.width, image.height);
+      const result = window.jsQR(pixels.data, pixels.width, pixels.height, { inversionAttempts: "attemptBoth" });
+      if (!result) return false;
+      try {
+        FRAME_API.pairingIdentity = FRAME_API.parsePairingQr(result.data);
+      } catch (error) {
+        $("pairQrStatus").textContent = error.message;
+        return false;
+      }
+      haptic(18);
+      this.askPin();
+      return true;
+    },
+    stopCamera() {
+      if (this.stream) this.stream.getTracks().forEach((track) => track.stop());
+      this.stream = null;
+      $("pairQrVideo").srcObject = null;
+    },
+    askPin() {
+      this.show("pin");
+      $("pairingCode").value = "";
+      $("pairPinStatus").textContent = "";
+      $("pairingCode").focus();
+    },
+    async submitPin() {
+      const input = $("pairingCode");
+      const run = ++this.run;
+      input.disabled = true;
+      $("pairPinStatus").textContent = "Wird gekoppelt …";
+      try {
+        const status = await FRAME_API.pair();
+        if (run === this.run) this.finish(status);
+      } catch (error) {
+        console.error("Kopplung fehlgeschlagen:", error);
+        if (run !== this.run) return;
+        // Schlüssel ist gespeichert, nur die Statusabfrage danach schlug fehl.
+        if (!FRAME_API.pairingIdentity) { this.find(); return; }
+        input.disabled = false;
+        input.value = "";
+        input.focus();
+        input.classList.remove("shake");
+        void input.offsetWidth; // Startet die Animation auch beim zweiten Fehler neu.
+        input.classList.add("shake");
+        $("pairPinStatus").textContent = error instanceof SyntaxError || error.name === "ProtocolError"
+          ? "Das hat nicht gepasst. Prüfe die PIN oder scanne den QR-Code neu." : error.message;
+      } finally {
+        input.disabled = false;
+      }
+    },
+    finish(status) {
+      if (status.network === "setup") { this.wifi(); return; }
+      const run = this.show("done");
+      this.drawCheck();
+      haptic(18);
+      $("pairDoneText").textContent = this.afterwards ? "Dein Motiv wird jetzt gesendet." : "Dein Rahmen ist startklar.";
+      $("btnPairDone").hidden = Boolean(this.afterwards);
+      if (!this.afterwards) return;
+      window.setTimeout(() => {
+        if (run !== this.run) return;
+        const next = this.afterwards;
+        this.dialog.close();
+        next();
+      }, 1100);
+    },
+    // Häkchen aus LED-Punkten, das in Schreibrichtung aufleuchtet.
+    drawCheck() {
+      const lit = [27, 37, 47, 57, 49, 41, 33, 25, 17];
+      $("pixelCheck").replaceChildren(...Array.from({ length: 63 }, (_, index) => {
+        const dot = document.createElement("i");
+        const order = lit.indexOf(index);
+        if (order >= 0) { dot.className = "on"; dot.style.setProperty("--n", order); }
+        return dot;
+      }));
+    },
+    wifi() {
+      this.show("wifi");
+      $("wifiStatus").textContent = navigator.bluetooth ? "" : "Dieser Browser kann kein Bluetooth. Nutze dafür Chrome oder Edge am Computer oder auf Android.";
+      FRAME_API.scanWifi().catch(() => {}); // Nur Vorschläge, der Name lässt sich auch tippen.
+    },
+    async submitWifi() {
+      const button = $("btnProvisionWifi");
+      const run = this.run;
+      button.disabled = true;
+      try {
+        if (!FRAME_API.bleUpload) await FRAME_API.connectBluetooth();
+        $("wifiStatus").textContent = "Rahmen verbindet sich, das dauert bis zu 15 Sekunden …";
+        await FRAME_API.provisionWifi($("wifiSsid").value.trim(), $("wifiPassword").value);
+        if (run !== this.run) return;
+        $("pairMissingReason").textContent = "WLAN gespeichert, der Rahmen startet neu. Verbinde dieses Gerät mit demselben WLAN und tippe dann auf „Nochmal suchen“.";
+        $("pairMissingReason").hidden = false;
+        $("pairChecklist").hidden = true;
+        this.missing("Fast fertig");
+      } catch (error) {
+        $("wifiStatus").textContent = error.code === "SEC_ERR_01" ? "Der Rahmen kam nicht ins WLAN. Prüfe Name und Passwort."
+          : error.name === "NotFoundError" ? "Kein Rahmen ausgewählt." : error.message;
+      } finally {
+        button.disabled = false;
+      }
+    },
+  };
+
+  PAIRING.dialog.addEventListener("close", () => {
+    PAIRING.run += 1;
+    PAIRING.afterwards = null;
+    PAIRING.stopCamera();
+    FRAME_API.pairingIdentity = null;
+    $("wifiPassword").value = "";
+  });
+  ["btnAddDevice", "hubStatus", "btnFindDevice"].forEach((id) => $(id).addEventListener("click", () => PAIRING.open()));
+  $("btnClosePair").addEventListener("click", () => PAIRING.dialog.close());
+  $("btnPairDone").addEventListener("click", () => { PAIRING.dialog.close(); navigateTo("studio"); });
+  $("btnRescan").addEventListener("click", () => PAIRING.scan());
+  document.querySelectorAll("#btnPairRetry, [data-pair-retry]").forEach((button) => button.addEventListener("click", () => PAIRING.find()));
+  $("addressForm").addEventListener("submit", (event) => { event.preventDefault(); PAIRING.find(); });
+  $("pairingCode").addEventListener("input", (event) => {
+    event.target.value = event.target.value.replace(/\D/g, "").slice(0, 4);
+    if (event.target.value.length === 4) PAIRING.submitPin();
+  });
+  $("pairQrPhoto").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
     try {
-      await FRAME_API.connect();
-      showMessage("Bilderrahmen verbunden.", true);
-    } catch (error) {
-      $("deviceState").textContent = error.message;
-      FRAME_API.setConnectionState(false);
-      showMessage(`Verbindung fehlgeschlagen: ${error.message}`);
+      const photo = await createImageBitmap(file);
+      if (PAIRING.dialog.dataset.step !== "scan" || !PAIRING.dialog.open) return;
+      $("pairQrStatus").textContent = "Auf dem Foto ist kein QR-Code zu erkennen. Geh näher ran und versuch es nochmal.";
+      PAIRING.read(photo, photo.width, photo.height);
+    } catch {
+      $("pairQrStatus").textContent = "Das Foto konnte nicht geöffnet werden.";
     }
   });
-  $("btnPairDevice").addEventListener("click", async () => {
-    const button = $("btnPairDevice");
-    button.disabled = true;
-    try {
-      await FRAME_API.pair();
-      FRAME_API.setConnectionState(true);
-      showMessage("Gerät sicher mit diesem Browser gekoppelt.", true);
-    } catch (error) {
-      $("deviceState").textContent = error.message;
-      FRAME_API.setConnectionState(false);
-      showMessage(`Kopplung fehlgeschlagen: ${error.message}`);
-    } finally {
-      button.disabled = false;
-    }
+  $("btnChangeWifi").addEventListener("click", () => {
+    PAIRING.dialog.showModal();
+    PAIRING.wifi();
   });
-  $("btnScanPairQr").addEventListener("click", async () => {
-    try {
-      FRAME_API.pairingIdentity = await FRAME_API.scanDeviceQr();
-      showMessage("Geräteidentität aus dem QR-Code gelesen. PIN prüfen und koppeln.", true);
-    } catch (error) {
-      if (error.message !== "QR-Scan abgebrochen.") showMessage(`QR-Scan fehlgeschlagen: ${error.message}`);
-    }
-  });
-  $("btnFindDevice").addEventListener("click", async () => {
-    $("deviceState").textContent = "Suche nach ironoo-frame.local …";
-    if (await FRAME_API.checkConnection()) showMessage("Bilderrahmen gefunden.", true);
-    else if ($("deviceState").textContent.includes("PIN")) showMessage("Gerät gefunden. PIN vom Display eingeben und koppeln.");
-    else showMessage("Nicht gefunden. Gerät im gleichen WLAN verbinden oder Setup-Hotspot öffnen.");
-  });
-  $("btnScanWifi").addEventListener("click", async () => {
-    try {
-      await FRAME_API.scanWifi();
-    } catch (error) {
-      console.error("WLAN-Suche fehlgeschlagen:", error);
-      showMessage(`WLAN-Suche nicht möglich: ${error.message}`);
-    }
-  });
-  $("wifiNetworks").addEventListener("change", (event) => {
-    if (event.target.value) $("wifiSsid").value = event.target.value;
-  });
-  $("btnProvisionWifi").addEventListener("click", async () => {
-    const button = $("btnProvisionWifi");
-    button.disabled = true;
-    try {
-      await FRAME_API.provisionWifi($("wifiSsid").value.trim(), $("wifiPassword").value);
-      showMessage("WLAN-Zugangsdaten verschlüsselt über Bluetooth übergeben.", true);
-    } catch (error) {
-      showMessage(`WLAN-Einrichtung fehlgeschlagen: ${error.message}`);
-    } finally {
-      button.disabled = false;
-    }
-  });
+  $("wifiForm").addEventListener("submit", (event) => { event.preventDefault(); PAIRING.submitWifi(); });
+
   $("btnConnectBle").addEventListener("click", async () => {
     FRAME_API.cancelDiscovery();
     try {
       await FRAME_API.connectBluetooth();
-      showMessage("Bluetooth-Verbindung hergestellt.", true);
+      showMessage("Über Bluetooth verbunden.", true);
     } catch (error) {
       console.error("Bluetooth-Verbindung fehlgeschlagen:", error);
-      showMessage(`Bluetooth nicht verfügbar: ${error.message}`);
+      if (error.name !== "NotFoundError") showMessage(error.message);
     }
   });
   $("btnExportGal").addEventListener("click", () => {
@@ -2409,7 +2537,8 @@
   UI_RENDER.meta();
   COLOR_ENGINE.renderFrame();
   GALLERY_MGR.load();
-  FRAME_API.checkConnection();
+  // Ohne bekannten Rahmen nicht ungefragt im Heimnetz suchen, sonst erscheint sofort eine Browser-Abfrage.
+  if (localStorage.getItem(CONFIG.deviceKey)) FRAME_API.checkConnection();
   $("brightnessLabel").textContent = `${$("brightnessSlider").value} / 255`;
   $("contrastLabel").textContent = `${$("contrastSlider").value} %`;
   $("speedLabel").textContent = `${(1000 / Number($("speedSlider").value)).toFixed(1)} FPS · ${$("speedSlider").value} ms`;

@@ -1,11 +1,5 @@
 (() => {
   "use strict";
-  document.getElementById("quickStudio")?.addEventListener("click", () => {
-    document.querySelector('[data-page-tab="studio"]')?.click();
-  });
-  document.getElementById("quickFrame")?.addEventListener("click", () => {
-    document.dispatchEvent(new Event("ironoo:open-frame"));
-  });
   const profiles = {
     natural: { contrast: 100, sharpness: 20, mode: "pixel" },
     vivid: { contrast: 125, sharpness: 25, mode: "pixel" },
@@ -18,8 +12,11 @@
   buttons.forEach(button => button.addEventListener("click", () => {
     const profile = profiles[button.dataset.quality];
     if (!profile) return;
-    document.getElementById("uploadContrast").value = profile.contrast;
-    document.getElementById("uploadSharpness").value = profile.sharpness;
+    for (const [id, value] of [["uploadContrast", profile.contrast], ["uploadSharpness", profile.sharpness]]) {
+      const slider = document.getElementById(id);
+      slider.value = value;
+      slider.dispatchEvent(new Event("input"));
+    }
     document.querySelector('[data-upload-mode="' + profile.mode + '"]')?.click();
     select(button);
   }));

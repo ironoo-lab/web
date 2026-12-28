@@ -85,15 +85,6 @@ function installStudioTools({ state, editor, colors, strip, meta, setColor, setT
   ["toolDraw", "toolEraser", "toolFill", "toolPicker"].forEach(id =>
     el(id).addEventListener("click", () => setMode("")));
   el("btnCropMode").addEventListener("click", () => setMode(""));
-  el("quickDraw").onclick = () => { el("toolDraw").click(); el("quickShape").value = ""; };
-  el("quickErase").onclick = () => { el("toolEraser").click(); el("quickShape").value = ""; };
-  el("quickUndo").onclick = () => el("btnUndo").click();
-  el("quickColor").oninput = e => setColor(e.target.value, false);
-  el("quickColor").onchange = e => setColor(e.target.value);
-  el("quickShape").onchange = e => {
-    const tool = [...document.querySelectorAll("[data-studio-tool]")].find(b => b.dataset.studioTool === e.target.value);
-    if (tool) tool.click();
-  };
   function copySelection() {
     if (!selection) return;
     clipboard = { w: selection.w, h: selection.h, pixels: [] };

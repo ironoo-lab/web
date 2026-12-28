@@ -1,8 +1,0 @@
-.govee-card { display: grid; gap: .8rem; }
-.govee-card label { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
-.govee-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
-.govee-card select, .govee-card input[type="time"] { padding: .5rem; border-radius: .5rem; }
-.govee-card button:disabled, .govee-card input:disabled, .govee-card select:disabled { opacity: .5; cursor: not-allowed; }
-.govee-card summary { cursor: pointer; }
-#goveeStatus { overflow-wrap: anywhere; }
-.govee-card[hidden], main[data-home-detail="frame"] .govee-card { display: none !important; }
