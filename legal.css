@@ -1,7 +1,7 @@
 * { box-sizing: border-box; }
-body { margin: 0; background: #1b1932; color: #f4f2ff; font: 1rem/1.6 system-ui, sans-serif; }
+body { margin: 0; background: #ffffff; color: #1d1d1f; font: 1rem/1.6 system-ui, sans-serif; }
 main { max-width: 760px; margin: auto; padding: 2rem 1.25rem 4rem; }
-a { color: #ffc940; }
+a { color: #1358b7; }
 section { margin-top: 2rem; }
 address { font-style: normal; }
-.notice { padding: 1rem; border: 1px solid #ffc940; border-radius: .5rem; }
+.notice { padding: 1rem; border: 1px solid #1358b7; border-radius: .5rem; }

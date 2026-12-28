@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#050507">
+  <meta name="theme-color" content="#f5f5f7">
   <meta name="description" content="Ironoo: LED-Bilderrahmen mit 64 × 64 RGB-Pixeln für eigene Pixelbilder und Animationen. Gestaltet im Browser.">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; frame-src 'none'">
   <title>Ironoo – LED-Bilderrahmen mit 64 × 64 Pixeln</title>
   <link rel="icon" type="image/svg+xml" href="assets/ironoo-app-icon.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/ironoo-favicon-32.png">
-  <link rel="stylesheet" href="produkt.css?v=1">
-  <script defer src="produkt.js?v=1"></script>
+  <link rel="stylesheet" href="produkt.css?v=2">
+  <script defer src="produkt.js?v=2"></script>
 </head>
 <body>
   <a class="skip" href="#inhalt">Zum Inhalt</a>
@@ -19,8 +19,8 @@
   <header class="bar">
     <a class="brand" href="#top">Ironoo</a>
     <nav aria-label="Abschnitte">
-      <a href="#aufbau">Aufbau</a>
       <a href="#licht">Licht</a>
+      <a href="#studio">Studio</a>
       <a href="#daten">Daten</a>
     </nav>
     <a class="pill small" href="index.html">Studio öffnen</a>
@@ -28,97 +28,72 @@
 
   <main id="inhalt">
     <section class="hero" id="top">
-      <div class="hero-copy">
-        <h1>4.096 Pixel für deine Wand.</h1>
-        <p class="lead">Ein LED-Bilderrahmen mit 64 × 64 Pixeln, den du im Browser gestaltest.</p>
-        <a class="pill" href="index.html">Studio öffnen</a>
-      </div>
-
+      <h1>4.096 Pixel für deine Wand.</h1>
+      <p class="lead">Ein LED-Bilderrahmen, den du im Browser gestaltest.</p>
+      <p class="actions"><a class="pill" href="index.html">Studio öffnen</a><a class="link" href="#daten">Technische Daten</a></p>
       <div class="stage">
-        <canvas class="spill far" id="spillFar" width="8" height="8" aria-hidden="true"></canvas>
-        <canvas class="spill near" id="spillNear" width="16" height="16" aria-hidden="true"></canvas>
-        <div class="device">
-          <canvas id="hero" role="img" aria-label="Simulierte LED-Matrix mit 64 mal 64 Pixeln"></canvas>
-        </div>
+        <canvas class="spill" id="heroSpill" width="16" height="16" aria-hidden="true"></canvas>
+        <div class="device"><canvas id="hero" role="img" aria-label="Das Ironoo-Logo auf einer simulierten LED-Matrix mit 64 mal 64 Pixeln"></canvas></div>
       </div>
+      <p class="note">Prototyp, noch nicht im Verkauf. Alle Bilder auf dieser Seite sind Simulationen.</p>
+    </section>
 
-      <div class="controls">
-        <div class="scenes" role="group" aria-label="Lichtszene">
-          <button type="button" data-scene="white" aria-pressed="false">Studio Weiß 4000K</button>
-          <button type="button" data-scene="aurora" aria-pressed="true">Aurora</button>
-          <button type="button" data-scene="amber" aria-pressed="false">Cyber Amber</button>
-          <button type="button" data-scene="pulse" aria-pressed="false">Musik-Puls</button>
-        </div>
-        <button type="button" class="pause" id="pause">Animation anhalten</button>
-        <p class="note">Simulation im Browser. Der Rahmen ist ein Prototyp und noch nicht im Verkauf.</p>
+    <section class="zoom" id="zoom" aria-label="Von der einzelnen LED zum ganzen Bild">
+      <div class="zoom-view">
+        <canvas class="spill" id="zoomSpill" width="16" height="16" aria-hidden="true"></canvas>
+        <canvas id="zoomCanvas" aria-hidden="true"></canvas>
+        <p class="caption near">Aus der Nähe: Rot, Grün und Blau, alle 3 mm.</p>
+        <p class="caption away">Vom Sofa aus: dein Bild.</p>
       </div>
     </section>
 
-    <section class="block" id="aufbau">
-      <h2>Nah dran sind es Punkte. Von der Couch ein Bild.</h2>
-      <div class="bento">
-        <article class="card pitch">
-          <canvas id="macro" aria-hidden="true"></canvas>
-          <div class="pitch-copy">
-            <p class="figure">3 mm</p>
-            <h3>von Pixel zu Pixel</h3>
-            <p>4.096 RGB-LEDs auf 192 × 192 mm. Jede einzeln ansteuerbar, jede aus Rot, Grün und Blau gemischt.</p>
-          </div>
-        </article>
+    <section class="light" id="licht">
+      <h2>Ein Rahmen. Vier Stimmungen.</h2>
+      <p class="lead">Wähl eine Szene und schau, wie sie den Raum färbt.</p>
+      <div class="stage">
+        <canvas class="spill" id="sceneSpill" width="16" height="16" aria-hidden="true"></canvas>
+        <div class="device"><canvas id="scene" role="img" aria-label="Simulierte LED-Matrix mit der gewählten Lichtszene"></canvas></div>
+      </div>
+      <div class="scenes" role="group" aria-label="Lichtszene">
+        <button type="button" data-scene="white" aria-pressed="false">Studio Weiß 4000K</button>
+        <button type="button" data-scene="aurora" aria-pressed="true">Aurora</button>
+        <button type="button" data-scene="amber" aria-pressed="false">Cyber Amber</button>
+        <button type="button" data-scene="pulse" aria-pressed="false">Musik-Puls</button>
+      </div>
+      <div class="slider">
+        <label for="level">Helligkeit</label><output id="levelOut" for="level">160 von 255</output>
+        <input type="range" id="level" min="4" max="255" value="160">
+      </div>
+      <button type="button" class="link" id="pause">Animation anhalten</button>
+    </section>
 
+    <section class="studio" id="studio">
+      <h2>Gestaltet wird im Browser.</h2>
+      <div class="bento">
+        <article class="card photo">
+          <h3>Foto rein. 64 × 64 raus.</h3>
+          <p>Das Studio rechnet Bilder direkt auf deinem Gerät um. Oder du zeichnest Pixel für Pixel.</p>
+          <canvas id="split" role="img" aria-label="Das Ironoo-Logo, links als Bild, rechts als LED-Pixel"></canvas>
+        </article>
         <article class="card frames">
-          <div class="frames-copy">
-            <p class="figure">120</p>
-            <div>
-              <h3>Bilder pro Animation</h3>
-              <p>Tempo von 40 bis 1.000 ms pro Bild. Das sind bis zu 25 Bilder pro Sekunde.</p>
-            </div>
-          </div>
+          <h3>120 Bilder pro Animation.</h3>
+          <p>Jedes steht 40 bis 1.000 ms. Das sind bis zu 25 Bilder pro Sekunde.</p>
           <canvas id="strip" aria-hidden="true"></canvas>
         </article>
-
-        <article class="card photo">
-          <h3 class="statement">Foto rein.<br>64 × 64 raus.</h3>
-          <p>Das Studio rechnet Bilder direkt im Browser um. Oder du zeichnest Pixel für Pixel. Deine Galerie bleibt auf deinem Gerät.</p>
-        </article>
-
         <article class="card lock">
-          <canvas id="pin" aria-hidden="true"></canvas>
-          <h3>Gekoppelt per QR-Code und PIN</h3>
-          <p>Danach sind Bilder und Befehle mit AES-256-GCM verschlüsselt. Nach drei falschen PINs sperrt der Rahmen für 60 Sekunden.</p>
+          <h3>Vier Ziffern, ein Besitzer.</h3>
+          <p>Du koppelst mit QR-Code und PIN. Danach sind Bilder und Befehle mit AES-256-GCM verschlüsselt.</p>
+          <div class="device"><canvas id="pin" aria-hidden="true"></canvas></div>
         </article>
-
         <article class="card room">
-          <div class="room-copy">
-            <h3 class="statement">Der Streifen zieht mit.</h3>
-            <p>Govee-Streifen übernehmen die mittlere Farbe deines Motivs im Studio, etwa alle 2,5 Sekunden. Dafür läuft ein kleiner Dienst auf deinem PC.</p>
-          </div>
+          <h3>Der LED-Streifen zieht mit.</h3>
+          <p>Govee-Streifen übernehmen die mittlere Farbe deines Motivs, etwa alle 2,5 Sekunden. Dafür läuft ein kleiner Dienst auf deinem PC.</p>
           <canvas id="govee" aria-hidden="true"></canvas>
         </article>
       </div>
     </section>
 
-    <section class="block light" id="licht">
-      <div class="light-stage">
-        <canvas class="spill far" id="sunFar" width="8" height="8" aria-hidden="true"></canvas>
-        <div class="device"><canvas id="sun" role="img" aria-label="Simulierte LED-Matrix: Sonne über dem Meer, passend zu den Reglern"></canvas></div>
-      </div>
-      <div class="light-panel">
-        <h2>Vom Abendrot bis Mittag.</h2>
-        <p class="lead">Schieb die Sonne hoch und sieh, was das Licht mit der Wand macht.</p>
-        <div class="slider">
-          <label for="kelvin">Farbtemperatur</label><output id="kelvinOut" for="kelvin">2.700 K</output>
-          <input type="range" id="kelvin" min="2000" max="6500" step="50" value="2700">
-        </div>
-        <div class="slider">
-          <label for="level">Helligkeit</label><output id="levelOut" for="level">96 von 255</output>
-          <input type="range" id="level" min="4" max="255" value="96">
-        </div>
-        <p class="note">Die Helligkeit reicht wie in der Firmware von 4 bis 255, der Startwert ist 96. Die Farbtemperatur färbt hier nur das Motiv.</p>
-      </div>
-    </section>
-
-    <section class="block specs" id="daten">
+    <section class="specs" id="daten">
       <h2>Technische Daten</h2>
       <p class="lead">Stand: Prototyp mit Platine Rev. 6. Werte können sich noch ändern.</p>
       <dl>
@@ -131,6 +106,13 @@
         <div><dt>Sicherheit</dt><dd>ECDH P-256, AES-256-GCM<span>Kopplung mit QR-Code und 4-stelliger PIN</span></dd></div>
         <div><dt>Studio</dt><dd>Läuft im Browser, ohne Konto<span>Koppeln über die öffentliche Seite mit Chrome oder Edge</span></dd></div>
       </dl>
+    </section>
+
+    <section class="end">
+      <img src="assets/ironoo-logo.png" width="600" height="600" alt="" loading="lazy">
+      <h2>Mal dein erstes Bild.</h2>
+      <p class="lead">Das Studio funktioniert auch ohne Rahmen.</p>
+      <a class="pill" href="index.html">Studio öffnen</a>
     </section>
   </main>
 

@@ -9,7 +9,7 @@
  * damit Besucher garantiert die neue Version bekommen.
  */
 const CACHE_PREFIX = "ironoo-frame-studio-";
-const CACHE_VERSION = "v24";
+const CACHE_VERSION = "v25";
 const SHELL_CACHE = `${CACHE_PREFIX}shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}runtime-${CACHE_VERSION}`;
 
@@ -28,18 +28,18 @@ const APP_INDEX = new URL("./index.html", self.registration.scope).href;
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./style.css?v=9",
+  "./style.css?v=10",
   "./vendor/jsQR.js",
   "./security-protocol.js?v=2",
   "./studio-tools.js?v=2",
   "./studio-help.js?v=2",
-  "./app.js?v=14",
+  "./app.js?v=15",
   "./home.js?v=6",
   "./govee.js?v=1",
   "./polish.js?v=4",
   "./produkt.html",
-  "./produkt.css?v=1",
-  "./produkt.js?v=1",
+  "./produkt.css?v=2",
+  "./produkt.js?v=2",
   "./legal.html",
   "./legal.css",
   "./manifest.json",

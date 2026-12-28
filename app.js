@@ -1383,7 +1383,7 @@
     const light = preference === "light" || (preference === "system" && systemThemeQuery.matches);
     document.documentElement.dataset.theme = light ? "light" : "dark";
     $("themePreference").value = preference;
-    document.querySelector('meta[name="theme-color"]').content = light ? "#dfe2f1" : "#1b1932";
+    document.querySelector('meta[name="theme-color"]').content = light ? "#f5f5f7" : "#000000";
     document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content = light ? "default" : "black-translucent";
     if (persist) localStorage.setItem(THEME_KEY, preference);
   }
