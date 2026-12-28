@@ -4,7 +4,7 @@
   const HEADER_BYTES = 32;
   const TAG_BYTES = 16;
   const COUNTER_BYTES = 8;
-  const MAX_PACKET_BYTES = 8 + (120 * 64 * 64 * 3) + HEADER_BYTES + TAG_BYTES;
+  const MAX_PACKET_BYTES = 8 + (120 * 64 * 64 * 3) + HEADER_BYTES + COUNTER_BYTES + TAG_BYTES;
   const MAGIC = [0x49, 0x52, 0x53, 0x43];
   const cryptoApi = globalThis.crypto;
 

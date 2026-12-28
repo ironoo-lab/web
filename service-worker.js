@@ -9,7 +9,7 @@
  * damit Besucher garantiert die neue Version bekommen.
  */
 const CACHE_PREFIX = "ironoo-frame-studio-";
-const CACHE_VERSION = "v25";
+const CACHE_VERSION = "v26";
 const SHELL_CACHE = `${CACHE_PREFIX}shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}runtime-${CACHE_VERSION}`;
 

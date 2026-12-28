@@ -941,11 +941,13 @@
         encryptedReply = await this.exchangeBle(packet, type);
       } else {
         let response;
+        // Als Datei-Upload: Der Webserver des ESP32 schneidet rohe Binärdaten am ersten Nullbyte ab.
+        const body = new FormData();
+        body.append("packet", new Blob([packet]));
         try {
           response = await this.probe(`${address}/api/secure`, {
             method: "POST",
-            headers: { "Content-Type": "application/octet-stream" },
-            body: packet,
+            body,
             timeoutMs: 30000,
           });
         } catch (error) {
