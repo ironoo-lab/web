@@ -21,8 +21,8 @@
   <script defer src="vendor/jsQR.js"></script>
   <script defer src="security-protocol.js?v=2"></script>
   <script defer src="studio-tools.js?v=2"></script>
-  <script defer src="studio-help.js?v=2"></script>
-  <script defer src="app.js?v=15"></script>
+  <script defer src="studio-help.js?v=3"></script>
+  <script defer src="app.js?v=16"></script>
   <script defer src="home.js?v=6"></script>
   <script defer src="govee.js?v=1"></script>
   <script defer src="polish.js?v=4"></script>
@@ -453,7 +453,7 @@
       </section>
       <section data-pair-step="pin" hidden>
         <h3 tabindex="-1">Welche PIN zeigt der Rahmen?</h3>
-        <p class="hint">Vier Ziffern, sie wechseln sich alle 7 Sekunden mit dem QR-Code ab.</p>
+        <p class="hint">Vier Ziffern, sie erscheinen im Wechsel mit dem QR-Code, jeweils 10 Sekunden lang.</p>
         <input class="pin-input" id="pairingCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" aria-label="PIN vom Rahmen" aria-describedby="pairPinStatus">
         <p class="hint" id="pairPinStatus" role="status" aria-live="polite"></p>
         <button class="btn" id="btnRescan" type="button">QR-Code neu scannen</button>

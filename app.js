@@ -752,7 +752,9 @@
       return status;
     },
     parsePairingQr(value) {
-      const parts = value.split("|");
+      // Neu: Link mit #IR1.…, ältere Firmware: IR1|…
+      const data = value.slice(value.indexOf("#") + 1);
+      const parts = data.split(data.includes("|") ? "|" : ".");
       if (parts.length !== 4 || parts[0] !== "IR1" || !/^[\w:.-]{6,32}$/.test(parts[1])) {
         throw new Error("QR-Code gehört nicht zu einem Ironoo-Gerät.");
       }
@@ -2290,6 +2292,7 @@
       if (run !== this.run) return;
       if (status) {
         if (status.paired) this.finish(status);
+        else if (FRAME_API.pairingIdentity) this.askPin();
         else this.scan();
         return;
       }
@@ -2477,6 +2480,21 @@
   });
   $("wifiForm").addEventListener("submit", (event) => { event.preventDefault(); PAIRING.submitWifi(); });
 
+  // Der QR-Code vom Rahmen öffnet diese Seite mit den Kopplungsdaten hinter dem #.
+  function openPairingLink() {
+    if (!location.hash.startsWith("#IR1.")) return;
+    const link = location.hash;
+    history.replaceState(history.state, "", location.pathname + location.search); // Geheimnis nicht im Verlauf lassen.
+    try {
+      const identity = FRAME_API.parsePairingQr(link);
+      FRAME_API.pairingIdentity = identity;
+      PAIRING.open();
+    } catch (error) {
+      showMessage(error.message);
+    }
+  }
+  window.addEventListener("hashchange", openPairingLink);
+
   $("btnConnectBle").addEventListener("click", async () => {
     FRAME_API.cancelDiscovery();
     try {
@@ -2554,4 +2572,5 @@
   // Das Ironoo-Logo dient nach der Einschaltanimation als direkt editierbares Startmotiv.
   loadLogoDemo(false);
   runBootSequence();
+  openPairingLink();
 })();
