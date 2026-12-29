@@ -17,12 +17,11 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/ironoo-apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
   <link rel="preload" as="image" href="assets/ironoo-logo.png">
-  <link rel="stylesheet" href="style.css?v=10">
-  <script defer src="vendor/jsQR.js"></script>
+  <link rel="stylesheet" href="style.css?v=11">
   <script defer src="security-protocol.js?v=2"></script>
   <script defer src="studio-tools.js?v=2"></script>
-  <script defer src="studio-help.js?v=3"></script>
-  <script defer src="app.js?v=16"></script>
+  <script defer src="studio-help.js?v=4"></script>
+  <script defer src="app.js?v=17"></script>
   <script defer src="home.js?v=6"></script>
   <script defer src="govee.js?v=1"></script>
   <script defer src="polish.js?v=4"></script>
@@ -420,8 +419,8 @@
     </header>
     <ol class="pair-progress" aria-label="Fortschritt">
       <li data-progress="find">Finden</li>
-      <li data-progress="scan">Scannen</li>
       <li data-progress="pin">PIN</li>
+      <li data-progress="done">Fertig</li>
     </ol>
     <div class="pair-steps">
       <section data-pair-step="find">
@@ -436,27 +435,21 @@
         <ul class="checklist" id="pairChecklist">
           <li>Steckt der Rahmen am Strom und leuchtet er?</li>
           <li>Ist dieses Gerät im selben WLAN wie der Rahmen?</li>
-          <li>Neuer Rahmen ohne WLAN? Verbinde dieses Gerät mit dem WLAN „Ironoo-Frame-Setup“. Das Passwort steht auf dem Rahmen.</li>
+          <li>Neuer Rahmen ohne WLAN? Verbinde dieses Gerät mit dem WLAN „Ironoo-Frame-Setup“ (Passwort: grüne Zahl auf dem Rahmen) und öffne <a href="http://192.168.4.1">http://192.168.4.1</a>.</li>
         </ul>
         <button class="btn primary big" id="btnPairRetry" type="button">Nochmal suchen</button>
+        <a class="btn big" href="http://ironoo-frame.local">Studio direkt auf dem Rahmen öffnen</a>
       </section>
       <section data-pair-step="bound" hidden>
         <h3 tabindex="-1">Schon mit einem anderen Browser gekoppelt</h3>
-        <p class="hint">Der Rahmen gehört immer zu einem Browser. Öffne Ironoo in dem Browser, in dem du ihn eingerichtet hast. Hast du dessen Daten gelöscht, setze den Rahmen auf Werkseinstellungen zurück.</p>
+        <p class="hint">Der Rahmen gehört immer zu einem Browser. Öffne Ironoo in dem Browser, in dem du ihn eingerichtet hast. Willst du neu koppeln, halte die Taste BOOT am ESP32 fünf Sekunden gedrückt. Danach richtest du WLAN und PIN neu ein.</p>
         <button class="btn big" type="button" data-pair-retry>Nochmal suchen</button>
-      </section>
-      <section data-pair-step="scan" hidden>
-        <h3 tabindex="-1">Halte die Kamera auf den Rahmen</h3>
-        <div class="camera"><video id="pairQrVideo" playsinline muted></video></div>
-        <p class="hint" id="pairQrStatus" role="status" aria-live="polite">Kamera startet …</p>
-        <label class="btn file-btn">Foto vom QR-Code wählen<input id="pairQrPhoto" type="file" accept="image/*"></label>
       </section>
       <section data-pair-step="pin" hidden>
         <h3 tabindex="-1">Welche PIN zeigt der Rahmen?</h3>
-        <p class="hint">Vier Ziffern, sie erscheinen im Wechsel mit dem QR-Code, jeweils 10 Sekunden lang.</p>
+        <p class="hint">Die blaue Zahl auf dem Rahmen, vier Ziffern.</p>
         <input class="pin-input" id="pairingCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" aria-label="PIN vom Rahmen" aria-describedby="pairPinStatus">
         <p class="hint" id="pairPinStatus" role="status" aria-live="polite"></p>
-        <button class="btn" id="btnRescan" type="button">QR-Code neu scannen</button>
       </section>
       <section data-pair-step="wifi" hidden>
         <h3 tabindex="-1">Mit deinem WLAN verbinden</h3>

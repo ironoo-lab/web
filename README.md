@@ -46,8 +46,7 @@ diesen lokalen App-Origin eingestellt werden.
 
 ## Kopplung
 
-**Rahmen verbinden** führt durch drei Schritte: Finden, QR-Code scannen, PIN
-eingeben. Ohne Kamera geht auch ein Foto des QR-Codes. Wer im Studio auf
+**Rahmen verbinden** führt durch zwei Schritte: Finden und PIN eingeben. Wer im Studio auf
 **Auf Rahmen senden** tippt, ohne verbunden zu sein, landet im selben Ablauf;
 das Motiv wird danach von selbst gesendet.
 
@@ -67,12 +66,13 @@ node --test Website/security-protocol.test.cjs
 Die Website setzt eine Content-Security-Policy, lädt keine Drittanbieter-Skripte
 und begrenzt Galerie-Importe auf 10 MB, 100 Motive und maximal 120 Frames pro
 Animation. Galerie und Einstellungen verbleiben im Browser. Die Geräteverbindung
-verlangt QR-Code und 4-stelligen PIN vom Display. Web Crypto und P-256-ECDH
+verlangt den 4-stelligen PIN vom Display. Web Crypto und P-256-ECDH
 leiten richtungsgetrennte AES-256-GCM-Schlüssel ab; die Sitzungsschlüssel
 werden als nicht exportierbare CryptoKeys in IndexedDB des Browsers gespeichert.
 Bilder, Steuerbefehle und WLAN-Zugangsdaten werden als IRSC-Pakete übertragen.
-WLAN-Zugangsdaten sind ausschließlich über die verschlüsselte BLE-Verbindung
-zulässig. Der QR-Decoder ist lokal als `vendor/jsQR.js` eingebunden.
+WLAN-Zugangsdaten gehen über die verschlüsselte BLE-Verbindung oder die
+Setup-Seite des Rahmens. Der Rahmen liefert diese Website auch selbst aus,
+siehe `../Firmware/web/embed.py`.
 
 Die Firmware gibt CORS nur für `https://ironoo-lab.github.io`, lokale
 Entwicklungsadressen und den Setup-Ursprung frei. Der Simulator erlaubt nur

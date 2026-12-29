@@ -12,4 +12,3 @@
 - `STUDIO_GUIDE.md` beschreibt die Bedienung und Erweiterung.
 - `service-worker.js` verwaltet den Offline-Dateicache. Bei Änderungen an App-Dateien die zugehörigen Versionsverweise beachten.
 - Für JavaScript-Syntax `node --check Website/<Datei>.js` vom Projektwurzelordner ausführen.
-- `vendor/` enthält eingebundene Fremddateien. Nur bei einer gezielten Aktualisierung bearbeiten.

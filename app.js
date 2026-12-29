@@ -660,6 +660,8 @@
 
   const SETUP_ADDRESS = "http://192.168.4.1";
   const HOME_ADDRESS = "http://ironoo-frame.local";
+  // Der Rahmen liefert das Studio auch selbst über HTTP aus, damit es am iPhone läuft.
+  const SERVED_BY_FRAME = location.protocol === "http:" && !window.isSecureContext;
 
   // Chrome und Edge fragen vor dem ersten Zugriff aufs Heimnetz. Andere Browser kennen die Berechtigung nicht.
   async function localNetworkPermission() {
@@ -751,17 +753,15 @@
       this.setConnectionState(true);
       return status;
     },
-    parsePairingQr(value) {
-      // Neu: Link mit #IR1.…, ältere Firmware: IR1|…
-      const data = value.slice(value.indexOf("#") + 1);
-      const parts = data.split(data.includes("|") ? "|" : ".");
+    parsePairing(value) {
+      const parts = value.split("|");
       if (parts.length !== 4 || parts[0] !== "IR1" || !/^[\w:.-]{6,32}$/.test(parts[1])) {
-        throw new Error("QR-Code gehört nicht zu einem Ironoo-Gerät.");
+        throw new Error("Der Rahmen hat ungültige Kopplungsdaten geschickt.");
       }
       const publicKey = IRSC_PROTOCOL.decodeBase64Url(parts[2]);
       const pairingSecret = IRSC_PROTOCOL.decodeBase64Url(parts[3]);
       if (publicKey.length !== 65 || publicKey[0] !== 4 || pairingSecret.length !== 32) {
-        throw new Error("QR-Code enthält keine gültige Geräteidentität.");
+        throw new Error("Der Rahmen hat ungültige Kopplungsdaten geschickt.");
       }
       return { deviceId: parts[1], publicKey, pairingSecret };
     },
@@ -771,7 +771,7 @@
       const normalized = this.normalizeAddress($("deviceAddress").value);
       this.base = normalized;
       const identity = this.pairingIdentity;
-      if (!identity) throw new Error("Scanne zuerst den QR-Code.");
+      if (!identity) throw new Error("Suche zuerst den Rahmen.");
       const keyPair = await crypto.subtle.generateKey(
         { name: "ECDH", namedCurve: "P-256" },
         true,
@@ -857,6 +857,7 @@
       $("hubStatus").querySelector("span").textContent = "Suche …";
       const saved = localStorage.getItem(CONFIG.deviceKey);
       const candidates = [...new Set([
+        SERVED_BY_FRAME ? location.origin : "",
         $("deviceAddress").value.trim(),
         saved,
         HOME_ADDRESS,
@@ -1405,12 +1406,12 @@
     const isHttps = location.protocol === "https:";
     const isLocalPreview = window.isSecureContext && location.protocol === "http:";
     status.dataset.state = isHttps ? "secure" : isLocalPreview ? "local" : "insecure";
-    status.textContent = isHttps ? "Website über HTTPS verschlüsselt" : isLocalPreview ? "Lokale Vorschau (localhost)" : "Website-Verbindung nicht verschlüsselt";
+    status.textContent = isHttps ? "Website über HTTPS verschlüsselt" : isLocalPreview ? "Lokale Vorschau (localhost)" : "Studio kommt direkt vom Rahmen";
     help.textContent = isHttps
       ? "Zum Rahmen läuft die Verbindung über HTTP im Heimnetz. Die Inhalte sind trotzdem verschlüsselt."
       : isLocalPreview
         ? "localhost wird für Entwicklung als sicherer Kontext behandelt. Eine veröffentlichte Website sollte immer HTTPS verwenden."
-        : "Öffne die Website nur über HTTPS und sende keine vertraulichen Daten über eine unverschlüsselte Verbindung.";
+        : "Die Seite selbst ist im Heimnetz nicht verschlüsselt, Bilder und Befehle an den Rahmen schon.";
   }
   updateSecurityInfo();
 
@@ -2258,24 +2259,22 @@
     }
   }
   $("btnUploadFrame").addEventListener("click", () => sendFrames());
-  $("deviceAddress").value = localStorage.getItem(CONFIG.deviceKey) || HOME_ADDRESS;
+  $("deviceAddress").value = SERVED_BY_FRAME ? location.origin : localStorage.getItem(CONFIG.deviceKey) || HOME_ADDRESS;
 
-  // Kopplungs-Assistent: suchen, QR scannen, PIN eingeben. Jeder Schritt startet den nächsten selbst.
+  // Kopplungs-Assistent: suchen, PIN eingeben. Jeder Schritt startet den nächsten selbst.
   const PAIRING = {
     dialog: $("pairDialog"),
     run: 0, // Jeder neue Schritt macht noch laufende ältere ungültig.
     afterwards: null,
-    stream: null,
     async open(afterwards = null) {
       this.afterwards = afterwards;
       if (!this.dialog.open) this.dialog.showModal();
       await this.find();
     },
     show(step) {
-      this.stopCamera();
       this.dialog.dataset.step = step;
       this.dialog.querySelectorAll("[data-pair-step]").forEach((section) => { section.hidden = section.dataset.pairStep !== step; });
-      const position = Math.max(0, ["find", "scan", "pin", "wifi", "done"].indexOf(step));
+      const position = Math.max(0, ["find", "pin", "done"].indexOf(step));
       this.dialog.querySelectorAll("[data-progress]").forEach((item, index) => {
         item.classList.toggle("complete", index < position);
         if (index === position) item.setAttribute("aria-current", "step");
@@ -2292,8 +2291,7 @@
       if (run !== this.run) return;
       if (status) {
         if (status.paired) this.finish(status);
-        else if (FRAME_API.pairingIdentity) this.askPin();
-        else this.scan();
+        else this.startPairing(status);
         return;
       }
       if (FRAME_API.boundElsewhere) { this.show("bound"); return; }
@@ -2303,63 +2301,28 @@
       $("pairChecklist").hidden = denied || blocked;
       $("pairMissingReason").textContent = denied
         ? "Dein Browser blockiert den Zugriff aufs lokale Netzwerk. Tippe links neben der Adresszeile auf das Symbol, erlaube „Lokales Netzwerk“ und suche nochmal."
-        : "Dieser Browser lässt Webseiten nicht auf Geräte im Heimnetz zugreifen. Öffne Ironoo in einem aktuellen Chrome oder Edge am Computer oder auf Android.";
+        : "Dieser Browser lässt diese Webseite nicht auf den Rahmen zugreifen, das ist am iPhone immer so. Öffne das Studio direkt auf dem Rahmen.";
       this.missing("Kein Rahmen gefunden");
     },
-    missing(title) {
+    missing(title, reason = "") {
       this.show("missing");
+      if (reason) {
+        $("pairMissingReason").textContent = reason;
+        $("pairMissingReason").hidden = false;
+        $("pairChecklist").hidden = true;
+      }
       this.dialog.querySelector('[data-pair-step="missing"] h3').textContent = title;
     },
-    async scan() {
-      const run = this.show("scan");
-      const status = $("pairQrStatus");
-      const video = $("pairQrVideo");
-      status.textContent = "Kamera startet …";
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
-        if (run !== this.run) { stream.getTracks().forEach((track) => track.stop()); return; }
-        this.stream = stream;
-        video.srcObject = stream;
-        await video.play();
-      } catch (error) {
-        if (run !== this.run) return;
-        console.error("Kamera nicht verfügbar:", error);
-        status.textContent = "Keine Kamera verfügbar oder nicht erlaubt. Fotografiere den QR-Code und wähle das Foto hier aus.";
-        return;
+    // Die Schlüssel schickt der Rahmen im Heimnetz selbst. Dass es der richtige ist, belegt die PIN auf dem Display.
+    startPairing(status) {
+      if (status.network === "setup") {
+        this.missing("Der Rahmen braucht noch dein WLAN", "Öffne http://192.168.4.1 im Browser und wähle dort dein WLAN aus.");
+      } else if (status.pairing) {
+        FRAME_API.pairingIdentity = FRAME_API.parsePairing(status.pairing);
+        this.askPin();
+      } else {
+        this.missing("Die Zeit zum Koppeln ist abgelaufen", "Zieh den Stecker des Rahmens kurz raus, steck ihn wieder ein und suche nochmal.");
       }
-      status.textContent = "Der Rahmen zeigt den QR-Code im Wechsel mit der PIN.";
-      const look = () => {
-        if (run !== this.run) return;
-        if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && this.read(video, video.videoWidth, video.videoHeight)) return;
-        window.requestAnimationFrame(look);
-      };
-      look();
-    },
-    // Liest einen QR-Code aus Kamera- oder Fotobild und geht bei Erfolg zur PIN weiter.
-    read(source, width, height) {
-      const scale = Math.min(1, 1200 / Math.max(width, height));
-      const image = document.createElement("canvas");
-      image.width = Math.round(width * scale);
-      image.height = Math.round(height * scale);
-      const imageContext = image.getContext("2d", { willReadFrequently: true });
-      imageContext.drawImage(source, 0, 0, image.width, image.height);
-      const pixels = imageContext.getImageData(0, 0, image.width, image.height);
-      const result = window.jsQR(pixels.data, pixels.width, pixels.height, { inversionAttempts: "attemptBoth" });
-      if (!result) return false;
-      try {
-        FRAME_API.pairingIdentity = FRAME_API.parsePairingQr(result.data);
-      } catch (error) {
-        $("pairQrStatus").textContent = error.message;
-        return false;
-      }
-      haptic(18);
-      this.askPin();
-      return true;
-    },
-    stopCamera() {
-      if (this.stream) this.stream.getTracks().forEach((track) => track.stop());
-      this.stream = null;
-      $("pairQrVideo").srcObject = null;
     },
     askPin() {
       this.show("pin");
@@ -2387,7 +2350,7 @@
         void input.offsetWidth; // Startet die Animation auch beim zweiten Fehler neu.
         input.classList.add("shake");
         $("pairPinStatus").textContent = error instanceof SyntaxError || error.name === "ProtocolError"
-          ? "Das hat nicht gepasst. Prüfe die PIN oder scanne den QR-Code neu." : error.message;
+          ? "Das hat nicht gepasst. Prüfe die PIN und versuch es nochmal." : error.message;
       } finally {
         input.disabled = false;
       }
@@ -2447,53 +2410,23 @@
   PAIRING.dialog.addEventListener("close", () => {
     PAIRING.run += 1;
     PAIRING.afterwards = null;
-    PAIRING.stopCamera();
     FRAME_API.pairingIdentity = null;
     $("wifiPassword").value = "";
   });
   ["btnAddDevice", "hubStatus", "btnFindDevice"].forEach((id) => $(id).addEventListener("click", () => PAIRING.open()));
   $("btnClosePair").addEventListener("click", () => PAIRING.dialog.close());
   $("btnPairDone").addEventListener("click", () => { PAIRING.dialog.close(); navigateTo("studio"); });
-  $("btnRescan").addEventListener("click", () => PAIRING.scan());
   document.querySelectorAll("#btnPairRetry, [data-pair-retry]").forEach((button) => button.addEventListener("click", () => PAIRING.find()));
   $("addressForm").addEventListener("submit", (event) => { event.preventDefault(); PAIRING.find(); });
   $("pairingCode").addEventListener("input", (event) => {
     event.target.value = event.target.value.replace(/\D/g, "").slice(0, 4);
     if (event.target.value.length === 4) PAIRING.submitPin();
   });
-  $("pairQrPhoto").addEventListener("change", async (event) => {
-    const file = event.target.files[0];
-    event.target.value = "";
-    if (!file) return;
-    try {
-      const photo = await createImageBitmap(file);
-      if (PAIRING.dialog.dataset.step !== "scan" || !PAIRING.dialog.open) return;
-      $("pairQrStatus").textContent = "Auf dem Foto ist kein QR-Code zu erkennen. Geh näher ran und versuch es nochmal.";
-      PAIRING.read(photo, photo.width, photo.height);
-    } catch {
-      $("pairQrStatus").textContent = "Das Foto konnte nicht geöffnet werden.";
-    }
-  });
   $("btnChangeWifi").addEventListener("click", () => {
     PAIRING.dialog.showModal();
     PAIRING.wifi();
   });
   $("wifiForm").addEventListener("submit", (event) => { event.preventDefault(); PAIRING.submitWifi(); });
-
-  // Der QR-Code vom Rahmen öffnet diese Seite mit den Kopplungsdaten hinter dem #.
-  function openPairingLink() {
-    if (!location.hash.startsWith("#IR1.")) return;
-    const link = location.hash;
-    history.replaceState(history.state, "", location.pathname + location.search); // Geheimnis nicht im Verlauf lassen.
-    try {
-      const identity = FRAME_API.parsePairingQr(link);
-      FRAME_API.pairingIdentity = identity;
-      PAIRING.open();
-    } catch (error) {
-      showMessage(error.message);
-    }
-  }
-  window.addEventListener("hashchange", openPairingLink);
 
   $("btnConnectBle").addEventListener("click", async () => {
     FRAME_API.cancelDiscovery();
@@ -2558,7 +2491,7 @@
   COLOR_ENGINE.renderFrame();
   GALLERY_MGR.load();
   // Ohne bekannten Rahmen nicht ungefragt im Heimnetz suchen, sonst erscheint sofort eine Browser-Abfrage.
-  if (localStorage.getItem(CONFIG.deviceKey)) FRAME_API.checkConnection();
+  if (SERVED_BY_FRAME || localStorage.getItem(CONFIG.deviceKey)) FRAME_API.checkConnection();
   $("brightnessLabel").textContent = `${$("brightnessSlider").value} / 255`;
   $("contrastLabel").textContent = `${$("contrastSlider").value} %`;
   $("speedLabel").textContent = `${(1000 / Number($("speedSlider").value)).toFixed(1)} FPS · ${$("speedSlider").value} ms`;
@@ -2572,5 +2505,4 @@
   // Das Ironoo-Logo dient nach der Einschaltanimation als direkt editierbares Startmotiv.
   loadLogoDemo(false);
   runBootSequence();
-  openPairingLink();
 })();
