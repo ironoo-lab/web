@@ -16,12 +16,12 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/ironoo-favicon-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/ironoo-apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="preload" as="image" href="assets/ironoo-logo.png">
+  <link rel="preload" as="image" href="assets/ironoo-logo-150.png">
   <link rel="stylesheet" href="style.css?v=11">
   <script defer src="security-protocol.js?v=2"></script>
   <script defer src="studio-tools.js?v=2"></script>
   <script defer src="studio-help.js?v=4"></script>
-  <script defer src="app.js?v=18"></script>
+  <script defer src="app.js?v=19"></script>
   <script defer src="home.js?v=6"></script>
   <script defer src="govee.js?v=1"></script>
   <script defer src="polish.js?v=4"></script>
@@ -55,7 +55,7 @@
   </svg>
 
   <nav class="rail" aria-label="Hauptnavigation">
-    <span class="rail-logo"><img src="assets/ironoo-logo.png" alt="Ironoo" width="44" height="44"></span>
+    <span class="rail-logo"><img src="assets/ironoo-logo-150.png" alt="Ironoo" width="44" height="44"></span>
     <div class="rail-tabs">
       <button class="nav-tab active" type="button" data-page-tab="devices" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-frame"/></svg><span>Rahmen</span></button>
       <button class="nav-tab" type="button" data-page-tab="studio"><svg class="icon" aria-hidden="true"><use href="#i-pen"/></svg><span>Studio</span></button>
@@ -249,7 +249,7 @@
             <input id="mediaInput" type="file" accept="image/*">
           </label>
           <button class="logo-demo" id="btnLogoDemo" type="button">
-            <img id="ironooLogoArtwork" src="assets/ironoo-logo.png" alt="" width="48" height="48">
+            <img id="ironooLogoArtwork" src="assets/ironoo-logo-150.png" alt="" width="48" height="48">
             <span>Ironoo-Logo laden</span>
           </button>
           <div class="button-pair">
@@ -419,7 +419,6 @@
     </header>
     <ol class="pair-progress" aria-label="Fortschritt">
       <li data-progress="find">Finden</li>
-      <li data-progress="pin">PIN</li>
       <li data-progress="done">Fertig</li>
     </ol>
     <div class="pair-steps">
@@ -440,12 +439,6 @@
         </ul>
         <button class="btn primary big" id="btnPairRetry" type="button">Nochmal suchen</button>
         <a class="btn big" href="http://ironoo-frame.local">Studio direkt auf dem Rahmen öffnen</a>
-      </section>
-      <section data-pair-step="pin" hidden>
-        <h3 tabindex="-1">Welche PIN zeigt der Rahmen?</h3>
-        <p class="hint">Der Rahmen zeigt jetzt vier blaue Ziffern.</p>
-        <input class="pin-input" id="pairingCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" aria-label="PIN vom Rahmen" aria-describedby="pairPinStatus">
-        <p class="hint" id="pairPinStatus" role="status" aria-live="polite"></p>
       </section>
       <section data-pair-step="wifi" hidden>
         <h3 tabindex="-1">Mit deinem WLAN verbinden</h3>

@@ -9,7 +9,7 @@
  * damit Besucher garantiert die neue Version bekommen.
  */
 const CACHE_PREFIX = "ironoo-frame-studio-";
-const CACHE_VERSION = "v29";
+const CACHE_VERSION = "v30";
 const SHELL_CACHE = `${CACHE_PREFIX}shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}runtime-${CACHE_VERSION}`;
 
@@ -32,7 +32,7 @@ const APP_SHELL = [
   "./security-protocol.js?v=2",
   "./studio-tools.js?v=2",
   "./studio-help.js?v=4",
-  "./app.js?v=18",
+  "./app.js?v=19",
   "./home.js?v=6",
   "./govee.js?v=1",
   "./polish.js?v=4",
@@ -42,7 +42,7 @@ const APP_SHELL = [
   "./legal.html",
   "./legal.css",
   "./manifest.json",
-  "./assets/ironoo-logo.png",
+  "./assets/ironoo-logo-150.png",
   "./assets/ironoo-app-icon.svg",
   "./assets/ironoo-app-icon-192.png",
   "./assets/ironoo-app-icon-512.png",

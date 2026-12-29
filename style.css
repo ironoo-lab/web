@@ -312,7 +312,7 @@ body > footer a { padding: 8px 0; color: var(--muted); }
 #uploadPreview[data-mode="soft"] { image-rendering: auto; }
 .quality-compare figcaption { color: var(--muted); font-size: .85rem; text-align: center; }
 
-.pair-progress { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 20px; padding: 0; list-style: none; color: var(--muted); font-size: .85rem; }
+.pair-progress { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 0 0 20px; padding: 0; list-style: none; color: var(--muted); font-size: .85rem; }
 .pair-progress li::before { content: ""; display: block; height: 8px; margin-bottom: 5px; border-radius: 3px; background: linear-gradient(to right, var(--mark) 50%, var(--line) 50%) 100% 0 / 200% 100%; transition: background-position .5s var(--ease); }
 .pair-progress li:is(.complete, [aria-current])::before { background-position: 0 0; }
 .pair-progress li[aria-current] { color: var(--text); font-weight: 600; }
@@ -327,18 +327,12 @@ body > footer a { padding: 8px 0; color: var(--muted); }
 .checklist::marker { color: var(--mark); }
 .pair-address { margin-top: 18px; }
 .pair-address .fold-body { padding-bottom: 14px; }
-:is([data-step="pin"], [data-step="wifi"], [data-step="done"]) .pair-address { display: none; }
+:is([data-step="wifi"], [data-step="done"]) .pair-address { display: none; }
 .radar { position: relative; display: grid; place-items: center; width: 132px; height: 132px; }
 .radar .icon { width: 46px; height: 46px; color: var(--mark); }
 .radar i { position: absolute; inset: 0; border: 3px solid var(--mark); border-radius: 22px; animation: radar 2.2s ease-out infinite; }
 .radar i + i { animation-delay: 1.1s; }
 @keyframes radar { from { transform: scale(.4); opacity: .9; } to { transform: none; opacity: 0; } }
-.sheet input.pin-input {
-  width: 236px; height: 72px; padding: 0 0 0 19px; border: 0; border-radius: 14px; font: 700 2rem/72px ui-monospace, Consolas, monospace; letter-spacing: calc(60px - 1ch); overflow: hidden;
-  background: repeating-linear-gradient(to right, var(--wall) 0 52px, transparent 52px 60px);
-}
-.pin-input.shake { animation: shake .4s; }
-@keyframes shake { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
 .pixel-check { display: grid; grid-template-columns: repeat(9, 12px); gap: 3px; margin: 10px; }
 .pixel-check i { height: 12px; border-radius: 3px; background: var(--line); opacity: .45; }
 .pixel-check i.on { background: var(--ok); opacity: 1; animation: pop .45s var(--spring) backwards; animation-delay: calc(var(--n) * 45ms + .15s); }

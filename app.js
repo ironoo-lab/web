@@ -646,7 +646,7 @@
   };
 
   const SECURE_ERROR_HELP = {
-    SEC_ERR_01: "Die PIN stimmt nicht. Schau nochmal auf den Rahmen.",
+    SEC_ERR_01: "Das hat nicht geklappt. Versuch es nochmal.",
     SEC_ERR_02: "Die sichere Sitzung ist ungültig. Gerät neu koppeln.",
     SEC_ERR_03: "Sicheres Paket ungültig. App und Firmware-Version prüfen.",
     SEC_ERR_04: "Wiederholung erkannt. Verbindung neu aufbauen.",
@@ -676,7 +676,6 @@
     base: "",
     discoveryId: 0,
     session: null,
-    pairingIdentity: null,
     secureQueue: Promise.resolve(),
     bleDevice: null,
     bleUpload: null,
@@ -720,10 +719,10 @@
       this.session = await SECURE_STORE.get(address);
       return this.session;
     },
-    async connect(base = $("deviceAddress").value, discoveryId = null) {
+    async connect(base = $("deviceAddress").value, discoveryId = null, justPaired = false) {
       const normalized = this.normalizeAddress(base);
       // Solange der Browser nach der Freigabe fragt, darf die Anfrage nicht ablaufen.
-      const timeoutMs = await localNetworkPermission() === "prompt" ? 60000 : 2500;
+      const timeoutMs = await localNetworkPermission() === "prompt" && !SERVED_BY_FRAME ? 60000 : 5000;
       const response = await this.probe(`${normalized}/api/status`, { timeoutMs });
       if (!response.ok) throw new Error(`Gerät antwortet mit HTTP ${response.status}.`);
       if (!(response.headers.get("content-type") || "").includes("application/json")) {
@@ -735,21 +734,22 @@
       localStorage.setItem(CONFIG.deviceKey, normalized);
       $("deviceAddress").value = normalized;
       await this.loadSession(normalized);
-      if (status.paired && !this.session) {
-        const error = new Error("Dieses Gerät ist noch nicht gekoppelt.");
-        error.status = 401;
-        throw error;
-      }
+      if (!justPaired && (!status.paired || !this.session)) return this.pair(discoveryId);
       this.network = status.network;
-      if (status.paired) status = { ...await this.sendSecure(2, { command: "status" }), network: this.network };
-      STATE.deviceErrorCode = status.errorCode || (status.paired ? "" : "E04");
+      try {
+        status = { ...await this.sendSecure(2, { command: "status" }), network: this.network };
+      } catch (error) {
+        // Der Rahmen kennt dieses Gerät nicht mehr, etwa nach einem Reset: einfach neu koppeln.
+        if (error.status !== 401 || justPaired) throw error;
+        return this.pair(discoveryId);
+      }
+      STATE.deviceErrorCode = status.errorCode || "";
       if (Number.isFinite(Number(status.brightness))) {
         $("hubBrightness").value = String(status.brightness);
         updateHubBrightnessLabel();
       }
       if (typeof status.displayOn === "boolean") STATE.powerOn = status.displayOn;
-      $("deviceState").textContent = !status.paired ? "Gefunden, aber noch nicht gekoppelt."
-        : { "": "Verbunden und verschlüsselt.", E01: "Verbunden, aber ohne WLAN.", E02: "Verbunden. Schick dein erstes Motiv." }[STATE.deviceErrorCode]
+      $("deviceState").textContent = { "": "Verbunden und verschlüsselt.", E01: "Verbunden, aber ohne WLAN.", E02: "Verbunden. Schick dein erstes Motiv." }[STATE.deviceErrorCode]
           ?? `Verbunden. Der Rahmen meldet ${STATE.deviceErrorCode}, siehe Hilfe.`;
       this.setConnectionState(true);
       return status;
@@ -766,19 +766,25 @@
       }
       return { deviceId: parts[1], publicKey, pairingSecret };
     },
-    // Lässt den Rahmen eine PIN anzeigen. Dass es der richtige Rahmen ist, belegt erst diese PIN.
-    async requestPairing() {
-      const response = await this.probe(`${this.base}/api/pair-start`, { method: "POST", timeoutMs: 8000 });
-      if (!response.ok) throw new Error(await this.parseResponseError(response) || `Kopplung fehlgeschlagen (HTTP ${response.status}).`);
-      this.pairingIdentity = this.parsePairing((await response.json()).pairing || "");
+    async pair(discoveryId = null) {
+      let error;
+      // Koppeln sich zwei Geräte gleichzeitig, gilt der Code nur für das erste. Dann reicht ein zweiter Versuch.
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          await this.exchangeKeys(this.base);
+          return await this.connect(this.base, discoveryId, true);
+        } catch (reason) {
+          error = reason;
+        }
+      }
+      this.pairingError = error.message;
+      throw error;
     },
-    async pair() {
-      const code = $("pairingCode").value.trim();
-      if (!/^\d{4}$/.test(code)) throw new Error("Der Kopplungs-PIN muss genau 4 Ziffern haben.");
-      const normalized = this.normalizeAddress($("deviceAddress").value);
-      this.base = normalized;
-      const identity = this.pairingIdentity;
-      if (!identity) throw new Error("Suche zuerst den Rahmen.");
+    async exchangeKeys(normalized) {
+      const start = await this.probe(`${normalized}/api/pair-start`, { method: "POST", timeoutMs: 8000 });
+      if (!start.ok) throw new Error(await this.parseResponseError(start) || `Kopplung fehlgeschlagen (HTTP ${start.status}).`);
+      const { pairing = "", pin } = await start.json();
+      const identity = this.parsePairing(pairing);
       const keyPair = await crypto.subtle.generateKey(
         { name: "ECDH", namedCurve: "P-256" },
         true,
@@ -800,7 +806,7 @@
         noncePrefix: keys.clientNoncePrefix,
         type: 2,
         counter: 1n,
-        payload: new TextEncoder().encode(JSON.stringify({ command: "pair", pin: code })),
+        payload: new TextEncoder().encode(JSON.stringify({ command: "pair", pin })),
       });
       const response = await this.probe(`${normalized}/api/pair`, {
         method: "POST",
@@ -813,9 +819,7 @@
         timeoutMs: 10000,
       });
       if (!response.ok) {
-        const error = new Error(await this.parseResponseError(response) || `Kopplung fehlgeschlagen (HTTP ${response.status}).`);
-        error.status = response.status;
-        throw error;
+        throw new Error(await this.parseResponseError(response) || `Kopplung fehlgeschlagen (HTTP ${response.status}).`);
       }
       const encryptedReply = IRSC_PROTOCOL.decodeBase64Url((await response.json()).packet || "");
       const reply = await IRSC_PROTOCOL.decode({
@@ -836,12 +840,7 @@
         sendCounter: "1",
         responseCounter: String(reply.counter),
       });
-      this.session = await SECURE_STORE.get(normalized);
       identity.pairingSecret.fill(0);
-      this.pairingIdentity = null;
-      $("deviceAddress").value = normalized;
-      $("pairingCode").value = "";
-      return this.connect(normalized);
     },
     setConnectionState(online) {
       const secureReady = Boolean(online && this.session);
@@ -863,16 +862,14 @@
     },
     async checkConnection() {
       const discoveryId = ++this.discoveryId;
-      this.needsPairing = false;
+      this.pairingError = "";
       $("hubStatus").classList.add("searching");
       $("hubStatus").querySelector("span").textContent = "Suche …";
       const saved = localStorage.getItem(CONFIG.deviceKey);
       const candidates = [...new Set([
         SERVED_BY_FRAME ? location.origin : "",
         $("deviceAddress").value.trim(),
-        saved,
-        HOME_ADDRESS,
-        SETUP_ADDRESS,
+        ...(SERVED_BY_FRAME ? [] : [saved, HOME_ADDRESS, SETUP_ADDRESS]),
       ].filter(Boolean))];
       for (const candidate of candidates) {
         if (discoveryId !== this.discoveryId) return false;
@@ -881,13 +878,13 @@
           return discoveryId === this.discoveryId ? status : false;
         } catch (error) {
           if (discoveryId !== this.discoveryId) return false;
-          if (error.status === 401) this.needsPairing = true;
+          if (this.pairingError) break;
         }
       }
       if (discoveryId !== this.discoveryId) return false;
       this.setConnectionState(false);
-      $("deviceState").textContent = this.needsPairing
-        ? "Gefunden, aber noch nicht gekoppelt."
+      $("deviceState").textContent = this.pairingError
+        ? `Gefunden, aber nicht verbunden: ${this.pairingError}`
         : "Rahmen nicht gefunden.";
       return false;
     },
@@ -2276,7 +2273,7 @@
   $("btnUploadFrame").addEventListener("click", () => sendFrames());
   $("deviceAddress").value = SERVED_BY_FRAME ? location.origin : localStorage.getItem(CONFIG.deviceKey) || HOME_ADDRESS;
 
-  // Kopplungs-Assistent: suchen, PIN eingeben. Jeder Schritt startet den nächsten selbst.
+  // Kopplungs-Assistent: suchen und fertig. Gekoppelt wird dabei von selbst.
   const PAIRING = {
     dialog: $("pairDialog"),
     run: 0, // Jeder neue Schritt macht noch laufende ältere ungültig.
@@ -2289,7 +2286,7 @@
     show(step) {
       this.dialog.dataset.step = step;
       this.dialog.querySelectorAll("[data-pair-step]").forEach((section) => { section.hidden = section.dataset.pairStep !== step; });
-      const position = Math.max(0, ["find", "pin", "done"].indexOf(step));
+      const position = Math.max(0, ["find", "done"].indexOf(step));
       this.dialog.querySelectorAll("[data-progress]").forEach((item, index) => {
         item.classList.toggle("complete", index < position);
         if (index === position) item.setAttribute("aria-current", "step");
@@ -2304,9 +2301,9 @@
       $("pairAllowHint").hidden = permission !== "prompt";
       const status = await FRAME_API.checkConnection();
       if (run !== this.run) return;
-      if (status && status.paired) { this.finish(status); return; }
-      if (status || FRAME_API.needsPairing) { await this.startPairing(run); return; }
-      const denied = await localNetworkPermission() === "denied";
+      if (status) { this.finish(status); return; }
+      if (FRAME_API.pairingError) { this.missing("Verbinden geht gerade nicht", FRAME_API.pairingError); return; }
+      const denied = !SERVED_BY_FRAME && await localNetworkPermission() === "denied";
       const blocked = permission === "unsupported" && location.protocol === "https:";
       $("pairMissingReason").hidden = !denied && !blocked;
       $("pairChecklist").hidden = denied || blocked;
@@ -2323,46 +2320,6 @@
         $("pairChecklist").hidden = true;
       }
       this.dialog.querySelector('[data-pair-step="missing"] h3').textContent = title;
-    },
-    async startPairing(run) {
-      try {
-        await FRAME_API.requestPairing();
-        if (run === this.run) this.askPin();
-      } catch (error) {
-        if (run === this.run) this.missing("Koppeln geht gerade nicht", error.message);
-      }
-    },
-    askPin() {
-      this.show("pin");
-      $("pairingCode").value = "";
-      $("pairPinStatus").textContent = "";
-      $("pairingCode").focus();
-    },
-    async submitPin() {
-      const input = $("pairingCode");
-      const run = ++this.run;
-      input.disabled = true;
-      $("pairPinStatus").textContent = "Wird gekoppelt …";
-      try {
-        const status = await FRAME_API.pair();
-        if (run === this.run) this.finish(status);
-      } catch (error) {
-        console.error("Kopplung fehlgeschlagen:", error);
-        if (run !== this.run) return;
-        // Schlüssel ist gespeichert, nur die Statusabfrage danach schlug fehl.
-        if (!FRAME_API.pairingIdentity) { this.find(); return; }
-        if ([410, 429].includes(error.status)) { this.missing("Neue PIN nötig", error.message); return; }
-        input.disabled = false;
-        input.value = "";
-        input.focus();
-        input.classList.remove("shake");
-        void input.offsetWidth; // Startet die Animation auch beim zweiten Fehler neu.
-        input.classList.add("shake");
-        $("pairPinStatus").textContent = error instanceof SyntaxError || error.name === "ProtocolError"
-          ? "Das hat nicht gepasst. Prüfe die PIN und versuch es nochmal." : error.message;
-      } finally {
-        input.disabled = false;
-      }
     },
     finish(status) {
       const run = this.show("done");
@@ -2419,7 +2376,6 @@
   PAIRING.dialog.addEventListener("close", () => {
     PAIRING.run += 1;
     PAIRING.afterwards = null;
-    FRAME_API.pairingIdentity = null;
     $("wifiPassword").value = "";
   });
   ["btnAddDevice", "hubStatus", "btnFindDevice"].forEach((id) => $(id).addEventListener("click", () => PAIRING.open()));
@@ -2427,10 +2383,6 @@
   $("btnPairDone").addEventListener("click", () => { PAIRING.dialog.close(); navigateTo("studio"); });
   document.querySelectorAll("#btnPairRetry, [data-pair-retry]").forEach((button) => button.addEventListener("click", () => PAIRING.find()));
   $("addressForm").addEventListener("submit", (event) => { event.preventDefault(); PAIRING.find(); });
-  $("pairingCode").addEventListener("input", (event) => {
-    event.target.value = event.target.value.replace(/\D/g, "").slice(0, 4);
-    if (event.target.value.length === 4) PAIRING.submitPin();
-  });
   $("btnChangeWifi").addEventListener("click", () => {
     if (SERVED_BY_FRAME && FRAME_API.network === "setup") { location.href = "/wlan"; return; }
     PAIRING.dialog.showModal();
@@ -2501,7 +2453,13 @@
   COLOR_ENGINE.renderFrame();
   GALLERY_MGR.load();
   // Ohne bekannten Rahmen nicht ungefragt im Heimnetz suchen, sonst erscheint sofort eine Browser-Abfrage.
-  if (SERVED_BY_FRAME || localStorage.getItem(CONFIG.deviceKey)) FRAME_API.checkConnection();
+  // Kommt die Seite vom Rahmen selbst, versucht sie es weiter, bis die Verbindung steht.
+  const autoConnect = async () => {
+    const ready = document.documentElement.dataset.frame === "ready";
+    if (!ready && !document.hidden && !PAIRING.dialog.open) await FRAME_API.checkConnection();
+    if (SERVED_BY_FRAME) window.setTimeout(autoConnect, 3000);
+  };
+  if (SERVED_BY_FRAME || localStorage.getItem(CONFIG.deviceKey)) autoConnect();
   $("brightnessLabel").textContent = `${$("brightnessSlider").value} / 255`;
   $("contrastLabel").textContent = `${$("contrastSlider").value} %`;
   $("speedLabel").textContent = `${(1000 / Number($("speedSlider").value)).toFixed(1)} FPS · ${$("speedSlider").value} ms`;
