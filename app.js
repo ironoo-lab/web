@@ -736,11 +736,12 @@
       $("deviceAddress").value = normalized;
       await this.loadSession(normalized);
       if (status.paired && !this.session) {
-        const error = new Error("Gerät ist bereits an einen anderen Browserspeicher gebunden. Ohne den ursprünglichen Schlüssel ist ein Werksreset nötig.");
+        const error = new Error("Dieses Gerät ist noch nicht gekoppelt.");
         error.status = 401;
         throw error;
       }
-      if (status.paired) status = await this.sendSecure(2, { command: "status" });
+      this.network = status.network;
+      if (status.paired) status = { ...await this.sendSecure(2, { command: "status" }), network: this.network };
       STATE.deviceErrorCode = status.errorCode || (status.paired ? "" : "E04");
       if (Number.isFinite(Number(status.brightness))) {
         $("hubBrightness").value = String(status.brightness);
@@ -764,6 +765,12 @@
         throw new Error("Der Rahmen hat ungültige Kopplungsdaten geschickt.");
       }
       return { deviceId: parts[1], publicKey, pairingSecret };
+    },
+    // Lässt den Rahmen eine PIN anzeigen. Dass es der richtige Rahmen ist, belegt erst diese PIN.
+    async requestPairing() {
+      const response = await this.probe(`${this.base}/api/pair-start`, { method: "POST", timeoutMs: 8000 });
+      if (!response.ok) throw new Error(await this.parseResponseError(response) || `Kopplung fehlgeschlagen (HTTP ${response.status}).`);
+      this.pairingIdentity = this.parsePairing((await response.json()).pairing || "");
     },
     async pair() {
       const code = $("pairingCode").value.trim();
@@ -805,7 +812,11 @@
         }),
         timeoutMs: 10000,
       });
-      if (!response.ok) throw new Error(await this.parseResponseError(response) || `Kopplung fehlgeschlagen (HTTP ${response.status}).`);
+      if (!response.ok) {
+        const error = new Error(await this.parseResponseError(response) || `Kopplung fehlgeschlagen (HTTP ${response.status}).`);
+        error.status = response.status;
+        throw error;
+      }
       const encryptedReply = IRSC_PROTOCOL.decodeBase64Url((await response.json()).packet || "");
       const reply = await IRSC_PROTOCOL.decode({
         packet: encryptedReply,
@@ -852,7 +863,7 @@
     },
     async checkConnection() {
       const discoveryId = ++this.discoveryId;
-      this.boundElsewhere = false;
+      this.needsPairing = false;
       $("hubStatus").classList.add("searching");
       $("hubStatus").querySelector("span").textContent = "Suche …";
       const saved = localStorage.getItem(CONFIG.deviceKey);
@@ -870,13 +881,13 @@
           return discoveryId === this.discoveryId ? status : false;
         } catch (error) {
           if (discoveryId !== this.discoveryId) return false;
-          if (error.status === 401) this.boundElsewhere = true;
+          if (error.status === 401) this.needsPairing = true;
         }
       }
       if (discoveryId !== this.discoveryId) return false;
       this.setConnectionState(false);
-      $("deviceState").textContent = this.boundElsewhere
-        ? "Gefunden, aber mit einem anderen Browser gekoppelt."
+      $("deviceState").textContent = this.needsPairing
+        ? "Gefunden, aber noch nicht gekoppelt."
         : "Rahmen nicht gefunden.";
       return false;
     },
@@ -956,7 +967,11 @@
         } catch (error) {
           throw new Error(`Keine Verbindung zum Bilderrahmen: ${error.message}`);
         }
-        if (!response.ok) throw new Error(await this.parseResponseError(response) || `Gerät antwortet mit HTTP ${response.status}.`);
+        if (!response.ok) {
+          const error = new Error(await this.parseResponseError(response) || `Gerät antwortet mit HTTP ${response.status}.`);
+          error.status = response.status;
+          throw error;
+        }
         encryptedReply = new Uint8Array(await response.arrayBuffer());
       }
       const latestSession = await SECURE_STORE.get(address);
@@ -2289,12 +2304,8 @@
       $("pairAllowHint").hidden = permission !== "prompt";
       const status = await FRAME_API.checkConnection();
       if (run !== this.run) return;
-      if (status) {
-        if (status.paired) this.finish(status);
-        else this.startPairing(status);
-        return;
-      }
-      if (FRAME_API.boundElsewhere) { this.show("bound"); return; }
+      if (status && status.paired) { this.finish(status); return; }
+      if (status || FRAME_API.needsPairing) { await this.startPairing(run); return; }
       const denied = await localNetworkPermission() === "denied";
       const blocked = permission === "unsupported" && location.protocol === "https:";
       $("pairMissingReason").hidden = !denied && !blocked;
@@ -2313,15 +2324,12 @@
       }
       this.dialog.querySelector('[data-pair-step="missing"] h3').textContent = title;
     },
-    // Die Schlüssel schickt der Rahmen im Heimnetz selbst. Dass es der richtige ist, belegt die PIN auf dem Display.
-    startPairing(status) {
-      if (status.network === "setup") {
-        this.missing("Der Rahmen braucht noch dein WLAN", "Öffne http://192.168.4.1 im Browser und wähle dort dein WLAN aus.");
-      } else if (status.pairing) {
-        FRAME_API.pairingIdentity = FRAME_API.parsePairing(status.pairing);
-        this.askPin();
-      } else {
-        this.missing("Die Zeit zum Koppeln ist abgelaufen", "Zieh den Stecker des Rahmens kurz raus, steck ihn wieder ein und suche nochmal.");
+    async startPairing(run) {
+      try {
+        await FRAME_API.requestPairing();
+        if (run === this.run) this.askPin();
+      } catch (error) {
+        if (run === this.run) this.missing("Koppeln geht gerade nicht", error.message);
       }
     },
     askPin() {
@@ -2343,6 +2351,7 @@
         if (run !== this.run) return;
         // Schlüssel ist gespeichert, nur die Statusabfrage danach schlug fehl.
         if (!FRAME_API.pairingIdentity) { this.find(); return; }
+        if ([410, 429].includes(error.status)) { this.missing("Neue PIN nötig", error.message); return; }
         input.disabled = false;
         input.value = "";
         input.focus();
@@ -2356,12 +2365,12 @@
       }
     },
     finish(status) {
-      if (status.network === "setup") { this.wifi(); return; }
       const run = this.show("done");
       this.drawCheck();
       haptic(18);
       $("pairDoneText").textContent = this.afterwards ? "Dein Motiv wird jetzt gesendet." : "Dein Rahmen ist startklar.";
       $("btnPairDone").hidden = Boolean(this.afterwards);
+      $("pairWifi").hidden = Boolean(this.afterwards) || status.network !== "setup";
       if (!this.afterwards) return;
       window.setTimeout(() => {
         if (run !== this.run) return;
@@ -2423,6 +2432,7 @@
     if (event.target.value.length === 4) PAIRING.submitPin();
   });
   $("btnChangeWifi").addEventListener("click", () => {
+    if (SERVED_BY_FRAME && FRAME_API.network === "setup") { location.href = "/wlan"; return; }
     PAIRING.dialog.showModal();
     PAIRING.wifi();
   });

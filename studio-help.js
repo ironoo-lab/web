@@ -1,10 +1,10 @@
 // Einträge für das Handbuch. Neue Codes hier ergänzen.
 // E05–E12 sind Hinweise des Studios und keine bestätigten Firmware-Fehlercodes.
 const STUDIO_HELP = [
-  ["E01", "WLAN nicht verbunden", "Der Rahmen hat keine WLAN-Verbindung.", ["WLAN"], ["WLAN-Anzeige am Rahmen prüfen.", "Netzwerknamen und Verbindung am eigenen Router prüfen.", "Verbindung erneut versuchen."]],
+  ["E01", "WLAN nicht verbunden", "Der Rahmen erreicht dein Heim-WLAN nicht.", ["WLAN"], ["Zeigt der Rahmen 192.168.4.1? Dann mit dem WLAN „Ironoo-Frame-Setup“ verbinden. So geht es auch ohne Heim-WLAN.", "Netzwerknamen und Verbindung am eigenen Router prüfen.", "Verbindung erneut versuchen."]],
   ["E02", "Kein Bild gespeichert", "Im Rahmen ist noch kein Motiv verfügbar.", ["Bild"], ["Im Studio ein Motiv öffnen.", "Das Motiv auf den Rahmen senden."]],
   ["E03", "Übertragung fehlgeschlagen", "Das Senden wurde unterbrochen.", ["WLAN", "Übertragung"], ["Verbindungsstatus am Rahmen prüfen.", "Sendevorgang erneut starten."]],
-  ["E04", "Rahmen nicht gekoppelt", "Für den Rahmen fehlt eine aktive Kopplung.", ["Kopplung"], ["Oben auf „Nicht verbunden“ tippen.", "Die blaue PIN vom Rahmen eingeben.", "Nach zehn Minuten endet das Kopplungsfenster. Dann den Rahmen kurz vom Strom nehmen."]],
+  ["E04", "Rahmen nicht gekoppelt", "Für den Rahmen fehlt eine aktive Kopplung.", ["Kopplung"], ["Oben auf „Nicht verbunden“ tippen.", "Die blaue PIN vom Rahmen eingeben.", "Eine PIN gilt zwei Minuten. Danach zeigt der Rahmen beim nächsten Versuch eine neue."]],
   ["E05", "Browserzugriff eingeschränkt", "Der Browser kann eine lokale HTTP-Anfrage blockieren, wenn die App über HTTPS läuft.", ["Browser", "HTTPS", "HTTP", "Mixed Content"], ["Aktuelles Chrome oder Edge am Computer oder auf Android verwenden.", "Bei der Frage nach Geräten im lokalen Netzwerk auf „Zulassen“ tippen.", "Safari, iPhone und iPad blockieren den Zugriff auf den Rahmen."]],
   ["E06", "Bluetooth nicht verfügbar", "Web Bluetooth ist in diesem Browser oder auf diesem Gerät möglicherweise nicht verfügbar.", ["Bluetooth", "Browser"], ["Die Gerätefunktion für Bluetooth prüfen.", "Die Verfügbarkeit in der Browser-Dokumentation nachlesen."]],
   ["E07", "Helligkeit begrenzt", "Die geschätzte Stromaufnahme überschreitet das eingestellte Softwarelimit.", ["Strom", "Helligkeit", "Hardware"], ["Helligkeit reduzieren.", "Ein weniger helles Motiv wählen.", "Die tatsächliche Stromaufnahme fachgerecht prüfen lassen."]],

@@ -21,7 +21,7 @@
   <script defer src="security-protocol.js?v=2"></script>
   <script defer src="studio-tools.js?v=2"></script>
   <script defer src="studio-help.js?v=4"></script>
-  <script defer src="app.js?v=17"></script>
+  <script defer src="app.js?v=18"></script>
   <script defer src="home.js?v=6"></script>
   <script defer src="govee.js?v=1"></script>
   <script defer src="polish.js?v=4"></script>
@@ -435,19 +435,15 @@
         <ul class="checklist" id="pairChecklist">
           <li>Steckt der Rahmen am Strom und leuchtet er?</li>
           <li>Ist dieses Gerät im selben WLAN wie der Rahmen?</li>
-          <li>Neuer Rahmen ohne WLAN? Verbinde dieses Gerät mit dem WLAN „Ironoo-Frame-Setup“ (Passwort: grüne Zahl auf dem Rahmen) und öffne <a href="http://192.168.4.1">http://192.168.4.1</a>.</li>
+          <li>Zeigt der Rahmen <strong>192.168.4.1</strong>? Dann verbinde dieses Gerät mit dem WLAN „Ironoo-Frame-Setup“ (ohne Passwort). Das Studio öffnet sich von selbst, sonst öffne 192.168.4.1 im Browser.</li>
+          <li>Zeigt der Rahmen eine andere Adresse? Dann öffne genau diese im Browser.</li>
         </ul>
         <button class="btn primary big" id="btnPairRetry" type="button">Nochmal suchen</button>
         <a class="btn big" href="http://ironoo-frame.local">Studio direkt auf dem Rahmen öffnen</a>
       </section>
-      <section data-pair-step="bound" hidden>
-        <h3 tabindex="-1">Schon mit einem anderen Browser gekoppelt</h3>
-        <p class="hint">Der Rahmen gehört immer zu einem Browser. Öffne Ironoo in dem Browser, in dem du ihn eingerichtet hast. Willst du neu koppeln, halte die Taste BOOT am ESP32 fünf Sekunden gedrückt. Danach richtest du WLAN und PIN neu ein.</p>
-        <button class="btn big" type="button" data-pair-retry>Nochmal suchen</button>
-      </section>
       <section data-pair-step="pin" hidden>
         <h3 tabindex="-1">Welche PIN zeigt der Rahmen?</h3>
-        <p class="hint">Die blaue Zahl auf dem Rahmen, vier Ziffern.</p>
+        <p class="hint">Der Rahmen zeigt jetzt vier blaue Ziffern.</p>
         <input class="pin-input" id="pairingCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" aria-label="PIN vom Rahmen" aria-describedby="pairPinStatus">
         <p class="hint" id="pairPinStatus" role="status" aria-live="polite"></p>
       </section>
@@ -467,6 +463,10 @@
         <h3 tabindex="-1">Verbunden</h3>
         <p class="hint" id="pairDoneText">Dein Rahmen ist startklar.</p>
         <button class="btn primary big" id="btnPairDone" type="button">Motiv gestalten</button>
+        <div id="pairWifi" hidden>
+          <p class="hint">Dein Rahmen läuft auch ohne Internet. Mit Heim-WLAN erreichst du ihn, ohne das WLAN zu wechseln.</p>
+          <a class="btn big" href="http://192.168.4.1/wlan">Heim-WLAN einrichten (freiwillig)</a>
+        </div>
       </section>
     </div>
     <details class="fold pair-address">
